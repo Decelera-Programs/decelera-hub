@@ -13,6 +13,8 @@ export type AccountUser = {
   teams: Team[];
 };
 
+const PASSWORD_MANAGER_URL = "https://decelera-vaultwarden-production.up.railway.app/";
+
 export function AccountMenu({ user }: { user: AccountUser }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -36,7 +38,19 @@ export function AccountMenu({ user }: { user: AccountUser }) {
   const label = user.name ?? user.email.split("@")[0];
 
   return (
-    <div ref={ref} className="relative flex justify-end sm:w-[180px]">
+    <div className="flex justify-end sm:w-[180px]">
+      <div ref={ref} className="relative max-w-full">
+        <a
+          href={PASSWORD_MANAGER_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Password Manager"
+          aria-label="Password Manager"
+          className="absolute right-full top-0 mr-2 flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--surface-1)] px-3 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--brand-water)]"
+        >
+          <span aria-hidden>🔑</span>
+          <span className="hidden sm:inline">Password Manager</span>
+        </a>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -93,6 +107,7 @@ export function AccountMenu({ user }: { user: AccountUser }) {
           </form>
         </div>
       )}
+      </div>
     </div>
   );
 }
