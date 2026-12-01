@@ -6,6 +6,7 @@ import {
   HEALTH_COLOR,
   HEALTH_LABEL,
   PROJECT_HEALTHS,
+  type OkrOption,
   type Project,
   type ProjectColumn,
   type ProjectDoc,
@@ -26,6 +27,7 @@ import {
   renameColumn,
   reorderColumns,
   reorderTasks as reorderTasksAction,
+  setProjectOkrs,
   toggleTask as toggleTaskAction,
   updateProject,
   updateTask as updateTaskAction,
@@ -57,6 +59,8 @@ function blankProject(id: string, columnId: string | null, position: number): Pr
     team: null,
     startDate: null,
     endDate: null,
+    strategicPriorityId: null,
+    okrIds: [],
     tasks: [],
     docs: [],
   };
@@ -66,11 +70,13 @@ export function ProjectsBoard({
   columns: initialColumns,
   projects: initialProjects,
   members,
+  okrOptions,
   currentMemberId,
 }: {
   columns: ProjectColumn[];
   projects: Project[];
   members: ProjectOwner[];
+  okrOptions: OkrOption[];
   currentMemberId: string;
 }) {
   const router = useRouter();
@@ -300,8 +306,11 @@ export function ProjectsBoard({
             ? members.find((m) => m.id === patch.ownerId) ?? null
             : null;
         }
+        // Cambiar de prioridad estratégica vacía los OKR enlazados (el servidor hace lo mismo).
+        if ("strategicPriorityId" in patch) local.okrIds = [];
         patchProject(pid, local, updateProject(pid, patch));
       },
+      setOkrs: (pid, itemIds) => patchProject(pid, { okrIds: itemIds }, setProjectOkrs(pid, itemIds)),
       addTask: async (pid, label) => {
         const tmp: ProjectTask = {
           id: `tmp_${Date.now()}`,
@@ -515,6 +524,7 @@ export function ProjectsBoard({
         <ProjectModal
           project={openProject}
           members={members}
+          okrOptions={okrOptions}
           handlers={modalHandlers}
           onClose={() => setOpenId(null)}
         />

@@ -81,8 +81,21 @@ export type Project = {
   team: Team | null;
   startDate: string | null;
   endDate: string | null;
+  /** Prioridad estratégica = objetivo raíz de /estrategia (`hub.okr_items`, kind=objective). */
+  strategicPriorityId: string | null;
+  /** KR / iniciativas enlazados (`hub.project_okr_links`); siempre cuelgan de la prioridad elegida. */
+  okrIds: string[];
   tasks: ProjectTask[];
   docs: ProjectDoc[];
+};
+
+/** Nodo OKR reducido para los selectores del proyecto. */
+export type OkrOption = {
+  id: string;
+  code: string;
+  title: string;
+  kind: "objective" | "kr" | "initiative";
+  parentId: string | null;
 };
 
 /** Progreso de la checklist como fracción "hechas/total" (0 tareas → null). */

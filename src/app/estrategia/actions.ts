@@ -136,4 +136,12 @@ export async function setOkrItemProjects(itemId: string, projectIds: string[]): 
     .from("project_okr_links")
     .insert(unique.map((project_id) => ({ project_id, item_id: itemId })));
   if (error) throw new Error(`setOkrItemProjects: ${error.message}`);
+
+  // Coherencia con /proyectos: un proyecto enlazado a un OKR cuelga de su objetivo raíz. Si aún no
+  // tiene prioridad estratégica se le pone ésa; si ya tiene otra, se respeta (no se pisa).
+  const { data: all } = await hubDb.from("okr_items").select("id, parent_id");
+  const parentOf = new Map(((all ?? []) as { id: string; parent_id: string | null }[]).map((r) => [r.id, r.parent_id]));
+  let root = itemId;
+  while (parentOf.get(root)) root = parentOf.get(root)!;
+  await hubDb.from("projects").update({ strategic_priority_id: root }).in("id", unique).is("strategic_priority_id", null);
 }

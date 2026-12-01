@@ -9,6 +9,7 @@ import {
   PRIORITY_LABEL,
   PROJECT_HEALTHS,
   PROJECT_PRIORITIES,
+  type OkrOption,
   type Project,
   type ProjectHealth,
   type ProjectOwner,
@@ -62,11 +63,13 @@ export type ProjectFieldPatch = {
   team?: Team | null;
   startDate?: string | null;
   endDate?: string | null;
+  strategicPriorityId?: string | null;
 };
 
 /** Callbacks optimistas: el board actualiza su estado y lanza la escritura. */
 export type ModalHandlers = {
   patch: (projectId: string, patch: ProjectFieldPatch) => void;
+  setOkrs: (projectId: string, itemIds: string[]) => void;
   addTask: (projectId: string, label: string) => void;
   toggleTask: (projectId: string, taskId: string, done: boolean) => void;
   updateTask: (projectId: string, taskId: string, label: string) => void;
@@ -82,11 +85,13 @@ export type ModalHandlers = {
 export function ProjectModal({
   project,
   members,
+  okrOptions,
   handlers,
   onClose,
 }: {
   project: Project;
   members: ProjectOwner[];
+  okrOptions: OkrOption[];
   handlers: ModalHandlers;
   onClose: () => void;
 }) {
@@ -232,7 +237,7 @@ export function ProjectModal({
 
             <div className="grid gap-4 lg:grid-cols-2">
               <label className={`${panelCls} flex flex-col gap-2`}>
-                <span className={labelCls}>De qué va</span>
+                <span className={labelCls}>Descripción del proyecto</span>
                 <textarea
                   value={info}
                   onChange={(e) => onInfoChange(e.target.value)}
@@ -242,7 +247,7 @@ export function ProjectModal({
                 />
               </label>
               <label className={`${panelCls} flex flex-col gap-2`}>
-                <span className={labelCls}>Cómo sabremos que está hecho</span>
+                <span className={labelCls}>Definición del éxito</span>
                 <textarea
                   value={successCriteria}
                   onChange={(e) => onSuccessChange(e.target.value)}
@@ -317,6 +322,8 @@ export function ProjectModal({
               </div>
             </div>
 
+            <StrategyLinks project={project} okrOptions={okrOptions} handlers={handlers} />
+
             <div className="flex flex-col gap-2">
               <span className={labelCls}>Documentos</span>
               <DocsTab project={project} handlers={handlers} />
@@ -353,6 +360,92 @@ export function ProjectModal({
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** Prioridad estratégica (objetivo) + OKRs (KR / iniciativas de esa prioridad) del proyecto. */
+function StrategyLinks({
+  project,
+  okrOptions,
+  handlers,
+}: {
+  project: Project;
+  okrOptions: OkrOption[];
+  handlers: ModalHandlers;
+}) {
+  const objectives = okrOptions.filter((o) => o.kind === "objective");
+  const priorityId = project.strategicPriorityId;
+
+  // Solo los KR / iniciativas que cuelgan (a cualquier nivel) de la prioridad elegida.
+  const byParent = new Map<string | null, OkrOption[]>();
+  for (const o of okrOptions) byParent.set(o.parentId, [...(byParent.get(o.parentId) ?? []), o]);
+  const codeCmp = (a: OkrOption, b: OkrOption) => a.code.localeCompare(b.code, undefined, { numeric: true });
+  const choices: OkrOption[] = [];
+  const walk = (id: string) => {
+    for (const c of (byParent.get(id) ?? []).slice().sort(codeCmp)) {
+      choices.push(c);
+      walk(c.id);
+    }
+  };
+  if (priorityId) walk(priorityId);
+
+  function toggle(id: string) {
+    const next = project.okrIds.includes(id)
+      ? project.okrIds.filter((x) => x !== id)
+      : [...project.okrIds, id];
+    handlers.setOkrs(project.id, next);
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <span className={labelCls}>Estrategia</span>
+      <label className="flex flex-col gap-1">
+        <span className="text-xs text-[var(--text-secondary)]">Prioridad estratégica</span>
+        <select
+          className={fieldCls}
+          value={priorityId ?? ""}
+          onChange={(e) => handlers.patch(project.id, { strategicPriorityId: e.target.value || null })}
+        >
+          <option value="">— Sin prioridad —</option>
+          {objectives
+            .slice()
+            .sort(codeCmp)
+            .map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.code}. {o.title}
+              </option>
+            ))}
+        </select>
+      </label>
+      <div className="flex flex-col gap-1">
+        <span className="text-xs text-[var(--text-secondary)]">OKRs enlazados</span>
+        {!priorityId ? (
+          <p className="text-xs text-[var(--text-muted)]">Elige una prioridad para ver sus OKRs.</p>
+        ) : choices.length === 0 ? (
+          <p className="text-xs text-[var(--text-muted)]">Esta prioridad aún no tiene OKRs.</p>
+        ) : (
+          <div className="flex max-h-56 flex-col gap-0.5 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--surface-1)] p-1">
+            {choices.map((o) => (
+              <label
+                key={o.id}
+                className="flex cursor-pointer items-start gap-2 rounded-md px-1.5 py-1 text-xs hover:bg-[var(--row-hover)]"
+                style={{ paddingLeft: o.kind === "initiative" ? 22 : 6 }}
+              >
+                <input
+                  type="checkbox"
+                  className="mt-0.5 shrink-0"
+                  checked={project.okrIds.includes(o.id)}
+                  onChange={() => toggle(o.id)}
+                />
+                <span className="text-[var(--text-secondary)]">
+                  <span className="font-semibold tabular-nums text-[var(--text-muted)]">{o.code}</span> {o.title}
+                </span>
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 

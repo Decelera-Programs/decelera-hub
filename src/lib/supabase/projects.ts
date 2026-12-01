@@ -36,6 +36,8 @@ type ProjectRow = {
   team: Team | null;
   start_date: string | null;
   end_date: string | null;
+  strategic_priority_id: string | null;
+  project_okr_links: { item_id: string }[] | null;
   owner: OwnerRow | null;
   project_tasks: TaskRow[] | null;
   project_docs: DocRow[] | null;
@@ -66,7 +68,8 @@ export const getProjects = cache(async (): Promise<Project[]> => {
   const { data, error } = await hubDb
     .from("projects")
     .select(
-      `id, title, info, success_criteria, column_id, position, health, priority, owner_id, team, start_date, end_date,
+      `id, title, info, success_criteria, column_id, position, health, priority, owner_id, team, start_date, end_date, strategic_priority_id,
+       project_okr_links(item_id),
        owner:members!projects_owner_id_fkey(id, full_name, email, avatar_url),
        project_tasks(id, label, done, position, owner_id, due_date,
          owner:members!project_tasks_owner_id_fkey(id, full_name, email, avatar_url)),
@@ -93,6 +96,8 @@ export const getProjects = cache(async (): Promise<Project[]> => {
     team: p.team,
     startDate: p.start_date,
     endDate: p.end_date,
+    strategicPriorityId: p.strategic_priority_id,
+    okrIds: (p.project_okr_links ?? []).map((l) => l.item_id),
     tasks: ((p.project_tasks ?? []) as TaskRow[])
       .slice()
       .sort(byPos)

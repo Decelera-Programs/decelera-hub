@@ -2,13 +2,27 @@ import { AccountMenu } from "@/components/AccountMenu";
 import { PageSwitcher } from "@/components/PageSwitcher";
 import { ProjectsBoard } from "@/components/projects/ProjectsBoard";
 import { requireMember } from "@/lib/hub";
+import type { OkrOption } from "@/lib/projects";
+import { getOkrItems } from "@/lib/supabase/okr";
 import { getMemberOptions, getProjectColumns, getProjects } from "@/lib/supabase/projects";
 
 export const dynamic = "force-dynamic";
 
 export default async function ProyectosPage() {
   const member = await requireMember();
-  const [columns, projects, members] = await Promise.all([getProjectColumns(), getProjects(), getMemberOptions()]);
+  const [columns, projects, members, okrItems] = await Promise.all([
+    getProjectColumns(),
+    getProjects(),
+    getMemberOptions(),
+    getOkrItems(),
+  ]);
+  const okrOptions: OkrOption[] = okrItems.map((i) => ({
+    id: i.id,
+    code: i.code,
+    title: i.title,
+    kind: i.kind,
+    parentId: i.parentId,
+  }));
 
   const user = {
     name: member.full_name,
@@ -51,6 +65,7 @@ export default async function ProyectosPage() {
         columns={columns}
         projects={projects}
         members={members}
+        okrOptions={okrOptions}
         currentMemberId={member.id}
       />
     </div>

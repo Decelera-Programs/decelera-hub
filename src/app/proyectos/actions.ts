@@ -99,6 +99,7 @@ type ProjectPatch = {
   team?: Team | null;
   startDate?: string | null;
   endDate?: string | null;
+  strategicPriorityId?: string | null;
 };
 
 export async function updateProject(id: string, patch: ProjectPatch): Promise<void> {
@@ -114,8 +115,67 @@ export async function updateProject(id: string, patch: ProjectPatch): Promise<vo
   if ("team" in patch) clean.team = patch.team && TEAMS.includes(patch.team) ? patch.team : null;
   if ("startDate" in patch) clean.start_date = patch.startDate || null;
   if ("endDate" in patch) clean.end_date = patch.endDate || null;
+  if ("strategicPriorityId" in patch) {
+    const pid = patch.strategicPriorityId || null;
+    if (pid) {
+      const { data: obj } = await hubDb.from("okr_items").select("kind").eq("id", pid).maybeSingle();
+      if (obj?.kind !== "objective") throw new Error("La prioridad estratégica debe ser un objetivo");
+    }
+    clean.strategic_priority_id = pid;
+  }
   if (Object.keys(clean).length === 0) return;
   await hubDb.from("projects").update(clean).eq("id", id);
+  // Al cambiar de prioridad, los OKR enlazados de la anterior dejan de aplicar.
+  if ("strategic_priority_id" in clean) await pruneOkrLinks(id, clean.strategic_priority_id as string | null);
+}
+
+/** Ids de todos los descendientes (KR / iniciativas) de un objetivo. */
+async function descendantIds(objectiveId: string): Promise<Set<string>> {
+  const { data, error } = await hubDb.from("okr_items").select("id, parent_id");
+  if (error) throw new Error(`okr_items: ${error.message}`);
+  const kids = new Map<string, string[]>();
+  for (const r of (data ?? []) as { id: string; parent_id: string | null }[]) {
+    if (!r.parent_id) continue;
+    kids.set(r.parent_id, [...(kids.get(r.parent_id) ?? []), r.id]);
+  }
+  const out = new Set<string>();
+  const stack = [objectiveId];
+  while (stack.length) {
+    for (const k of kids.get(stack.pop()!) ?? []) {
+      out.add(k);
+      stack.push(k);
+    }
+  }
+  return out;
+}
+
+async function pruneOkrLinks(projectId: string, priorityId: string | null): Promise<void> {
+  const allowed = priorityId ? await descendantIds(priorityId) : new Set<string>();
+  const { data } = await hubDb.from("project_okr_links").select("item_id").eq("project_id", projectId);
+  const stale = ((data ?? []) as { item_id: string }[]).map((l) => l.item_id).filter((i) => !allowed.has(i));
+  if (stale.length) await hubDb.from("project_okr_links").delete().eq("project_id", projectId).in("item_id", stale);
+}
+
+/** Sustituye los KR / iniciativas enlazados al proyecto; solo valen los de su prioridad estratégica. */
+export async function setProjectOkrs(projectId: string, itemIds: string[]): Promise<void> {
+  await requireMember();
+  const { data: proj, error } = await hubDb
+    .from("projects")
+    .select("strategic_priority_id")
+    .eq("id", projectId)
+    .single();
+  if (error || !proj) throw new Error("Proyecto no encontrado");
+  const priorityId = proj.strategic_priority_id as string | null;
+  if (!priorityId) throw new Error("Elige antes la prioridad estratégica");
+  const allowed = await descendantIds(priorityId);
+  const unique = [...new Set(itemIds)].filter((i) => allowed.has(i));
+  const { error: delErr } = await hubDb.from("project_okr_links").delete().eq("project_id", projectId);
+  if (delErr) throw new Error(`setProjectOkrs: ${delErr.message}`);
+  if (!unique.length) return;
+  const { error: insErr } = await hubDb
+    .from("project_okr_links")
+    .insert(unique.map((item_id) => ({ project_id: projectId, item_id })));
+  if (insErr) throw new Error(`setProjectOkrs: ${insErr.message}`);
 }
 
 export async function deleteProject(id: string): Promise<void> {
