@@ -55,7 +55,7 @@ export default async function CalendarioPage({ searchParams }: { searchParams: P
         events={events}
         today={today}
         me={{ id: member.id, name: member.full_name, email: member.email, avatarUrl: member.avatar_url }}
-        initialView={isView(vista) ? vista : "mes"}
+        initialView={isView(vista) ? vista : "semana"}
       />
     </div>
   );

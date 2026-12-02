@@ -68,7 +68,7 @@ export function CalendarView({
   events: initialEvents,
   today,
   me,
-  initialView = "mes",
+  initialView = "semana",
 }: {
   events: CalendarEvent[];
   today: DayKey;
