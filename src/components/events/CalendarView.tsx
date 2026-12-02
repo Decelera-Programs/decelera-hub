@@ -953,7 +953,8 @@ function EventDialog({
 
         <div className="flex flex-col gap-3 rounded-2xl bg-[var(--row-alt)] p-3">
           <PeopleRow label="Van" people={ev.going} tone="var(--status-good)" />
-          <PeopleRow label="Puede encajar a" people={ev.suggested} tone="var(--brand-sun)" />
+          {/* 2026-12-02 (Carlos): el agente de eventos ya no "sugiere": asigna solo cuando está muy claro y avisa por privado. */}
+          <PeopleRow label="Asignado a" people={ev.suggested} tone="var(--brand-sun)" />
           <PeopleRow label="No van" people={ev.notGoing} tone="var(--text-muted)" />
           {ev.going.length + ev.suggested.length + ev.notGoing.length === 0 && (
             <p className="text-xs text-[var(--text-muted)]">Nadie ha respondido todavía.</p>
