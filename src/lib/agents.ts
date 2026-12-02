@@ -98,6 +98,16 @@ export const KNOWN_AGENTS: { id: string; label: string; emoji: string; descripti
       "sistema operativo). Manda un DM a Carlos con lo urgente primero. No actualiza nada, solo avisa. Sin IA.",
     vpsPath: "/home/maru/.openclaw/agents/infra-watch",
   },
+  {
+    id: "dm-router",
+    label: "Maru (privados)",
+    emoji: "🛎️",
+    description:
+      "Recibe los mensajes privados que el equipo escribe al bot Maru en Slack, decide a qué agente le tocan " +
+      "(eventos o inbound) y les pasa la petición; la respuesta del agente se devuelve tal cual. No hace el " +
+      "trabajo él mismo (2026-12-02).",
+    vpsPath: "/home/maru/.openclaw/agents/dm-router",
+  },
 ];
 
 export const EVENT_LABEL: Record<string, string> = {
@@ -127,6 +137,12 @@ export const EVENT_LABEL: Record<string, string> = {
   factura_patron_aprendido: "Formato de nombre nuevo aprendido",
   factura_recordatorio: "Recordatorio del día 25 en #facturas",
   infra_report_sent: "Informe semanal de actualizaciones enviado",
+  dm_routed: "Privado pasado al agente que toca",
+  dm_route_error: "Privado que no se pudo pasar",
+  event_assigned_dm: "Evento asignado (aviso por privado)",
+  event_creado_slack: "Evento creado por privado",
+  event_borrado_slack: "Evento borrado por privado",
+  event_restaurado_slack: "Evento restaurado por privado",
 };
 
 export const EVENT_ICON: Record<string, string> = {
@@ -156,6 +172,12 @@ export const EVENT_ICON: Record<string, string> = {
   factura_patron_aprendido: "🧠",
   factura_recordatorio: "🔔",
   infra_report_sent: "🔍",
+  dm_routed: "🛎️",
+  dm_route_error: "⚠️",
+  event_assigned_dm: "🎯",
+  event_creado_slack: "➕",
+  event_borrado_slack: "🗑️",
+  event_restaurado_slack: "↩️",
 };
 
 export function eventLabel(eventType: string): string {
@@ -279,6 +301,17 @@ export const AGENT_FLOWS: Record<string, { nodes: FlowNode[]; edges: FlowEdge[] 
     edges: [
       { from: "github", to: "report" },
       { from: "vps", to: "report" },
+    ],
+  },
+  "dm-router": {
+    nodes: [
+      { id: "dm", label: "Privado al bot Maru", icon: "💬", tone: "neutral", eventTypes: [], col: 0, row: 0 },
+      { id: "routed", label: "Pasado al agente (eventos / inbound)", icon: "🛎️", tone: "success", eventTypes: ["dm_routed"], col: 1, row: 0 },
+      { id: "error", label: "No se pudo pasar", icon: "⚠️", tone: "warning", eventTypes: ["dm_route_error"], col: 1, row: 1 },
+    ],
+    edges: [
+      { from: "dm", to: "routed" },
+      { from: "dm", to: "error" },
     ],
   },
 };

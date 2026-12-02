@@ -9,7 +9,7 @@
  * Brain, así que sus flechas salen sin cifra.
  */
 
-export type MapAgentId = "main" | "inbound-follow-up" | "events" | "invoices" | "infra-watch";
+export type MapAgentId = "main" | "inbound-follow-up" | "events" | "invoices" | "infra-watch" | "dm-router";
 
 export const MAP_AGENTS: { id: MapAgentId; label: string; emoji: string; color: string; what: string }[] = [
   {
@@ -46,6 +46,13 @@ export const MAP_AGENTS: { id: MapAgentId; label: string; emoji: string; color: 
     emoji: "🔍",
     color: "#2f8f6b",
     what: "Cada lunes: fallos de seguridad en las librerías de los repos y versiones del software del VPS. DM a Carlos, no actualiza nada.",
+  },
+  {
+    id: "dm-router",
+    label: "Maru (privados)",
+    emoji: "🛎️",
+    color: "#c2410c",
+    what: "Recibe los privados del equipo al bot Maru y se los pasa al agente que toca (eventos o inbound).",
   },
 ];
 
@@ -118,6 +125,11 @@ export const MAP_FLOWS: MapFlow[] = [
     eventTypes: ["event_slack_posted"] },
   { id: "e-rsvp", agent: "events", from: "slack", to: "gcal", label: "Voy → invitación", when: "cada minuto",
     eventTypes: ["event_rsvp_voy", "event_rsvp_no_voy"] },
+  { id: "e-dm", agent: "events", from: "slack", to: "gcal", label: "Asignaciones y cambios por privado", when: "al pedirlo",
+    eventTypes: ["event_assigned_dm", "event_creado_slack", "event_borrado_slack", "event_restaurado_slack"] },
+  // Maru (privados)
+  { id: "r-dm", agent: "dm-router", from: "slack", to: "slack", label: "Reparte los privados entre agentes", when: "al escribirle",
+    eventTypes: ["dm_routed", "dm_route_error"] },
   // Facturas
   { id: "f-mail", agent: "invoices", from: "gmail-invoices", to: "carmen", label: "Facturas del correo → Carmen", when: "último día 19:00",
     eventTypes: ["factura_enviada"] },
