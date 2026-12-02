@@ -28,7 +28,7 @@ export const MAP_AGENTS: { id: MapAgentId; label: string; emoji: string; color: 
   },
   {
     id: "events",
-    label: "Events",
+    label: "Shakira (eventos)",
     emoji: "📅",
     color: "#0b9bb0",
     what: "Eventos de VC y tecnología (events@ y Exa) al Brain, a #events y a Google Calendar.",

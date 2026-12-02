@@ -70,7 +70,7 @@ export const KNOWN_AGENTS: { id: string; label: string; emoji: string; descripti
   },
   {
     id: "events",
-    label: "Events",
+    label: "Shakira (eventos)",
     emoji: "📅",
     description:
       "Lee lo que el equipo envía a events@decelera.com (y una búsqueda semanal en Exa), decide qué eventos " +
