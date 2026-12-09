@@ -4,7 +4,7 @@ import { CalendarView } from "@/components/events/CalendarView";
 import { PageSwitcher } from "@/components/PageSwitcher";
 import { isView, madrid } from "@/lib/events";
 import { requireMember } from "@/lib/hub";
-import { getCalendarEvents } from "@/lib/supabase/events";
+import { getCalendarEvents, getCalendarWork } from "@/lib/supabase/events";
 
 export const metadata: Metadata = {
   title: "Calendario | Decelera Brain",
@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 export default async function CalendarioPage({ searchParams }: { searchParams: Promise<{ vista?: string }> }) {
   const member = await requireMember();
   const { vista } = await searchParams;
-  const events = await getCalendarEvents();
+  const [eventList, work] = await Promise.all([getCalendarEvents(), getCalendarWork(member.id)]);
+  const events = [...eventList, ...work];
   const today = madrid(new Date().toISOString()).day;
 
   const user = {

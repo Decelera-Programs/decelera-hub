@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { setRsvp } from "@/app/calendario/actions";
 import {
@@ -45,9 +46,18 @@ function isGoing(ev: CalendarEvent, me: string) {
   return ev.going.some((p) => p.email.toLowerCase() === me.toLowerCase());
 }
 
-function chipStyle(going: boolean, past: boolean): React.CSSProperties {
+/** Color por tipo: eventos en el acento de siempre, iniciativas en sol, proyectos en agua. */
+function accentOf(ev: CalendarEvent): string {
+  return ev.kind === "task" ? "var(--brand-sun)" : ev.kind === "project" ? "var(--brand-water)" : ACCENT;
+}
+/** Título con un símbolo que distingue iniciativas (☐ / ✓) y proyectos (▬) de los eventos. */
+function titleOf(ev: CalendarEvent): string {
+  return ev.kind === "task" ? `${ev.done ? "✓" : "☐"} ${ev.title}` : ev.kind === "project" ? `▬ ${ev.title}` : ev.title;
+}
+
+function chipStyle(going: boolean, past: boolean, accent: string = ACCENT): React.CSSProperties {
   return {
-    background: going ? ACCENT : `color-mix(in srgb, ${ACCENT} 13%, var(--surface-1))`,
+    background: going ? accent : `color-mix(in srgb, ${accent} 13%, var(--surface-1))`,
     color: going ? "#fff" : "var(--text-primary)",
     opacity: past ? 0.55 : 1,
   };
@@ -89,7 +99,20 @@ export function CalendarView({
   }
   const [rsvpError, setRsvpError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
-  const events = useMemo(() => [...local].sort((a, b) => a.startsAt.localeCompare(b.startsAt)), [local]);
+  // Filtro: por defecto solo lo mío (iniciativas y proyectos); los eventos del equipo salen siempre.
+  const [scope, setScope] = useState<"mine" | "all">("mine");
+  const [shown, setShown] = useState({ event: true, task: true, project: true });
+  const events = useMemo(
+    () =>
+      local
+        .filter((e) => {
+          const k = e.kind ?? "event";
+          if (!shown[k]) return false;
+          return k === "event" || scope === "all" || e.mine;
+        })
+        .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
+    [local, scope, shown],
+  );
   const open = openId ? (events.find((e) => e.id === openId) ?? null) : null;
   const setOpen = (ev: CalendarEvent | null) => {
     setRsvpError(null);
@@ -152,7 +175,7 @@ export function CalendarView({
       ? weekTitle(startOfWeek(anchor))
       : `${MONTHS[monthIndex(anchor)]} ${year(anchor)}`;
 
-  const upcoming = events.filter((ev) => eventDays(ev).at(-1)! >= today).slice(0, 6);
+  const upcoming = events.filter((ev) => ev.kind !== "project" && eventDays(ev).at(-1)! >= today).slice(0, 6);
 
   return (
     <div className="cal mx-auto flex w-full max-w-[1500px] min-h-0 flex-1 gap-5 px-3 py-4 sm:px-5 lg:px-6">
@@ -205,6 +228,12 @@ export function CalendarView({
           <span className="flex items-center gap-2">
             <span className="h-2.5 w-5 rounded" style={chipStyle(false, false)} /> Sin respuesta tuya
           </span>
+          <span className="flex items-center gap-2">
+            <span className="h-2.5 w-5 rounded" style={chipStyle(false, false, "var(--brand-sun)")} /> ☐ Iniciativa de un proyecto
+          </span>
+          <span className="flex items-center gap-2">
+            <span className="h-2.5 w-5 rounded" style={chipStyle(false, false, "var(--brand-water)")} /> ▬ Proyecto (inicio – fin)
+          </span>
           <span className="pt-1">Pincha un evento para decir si vas.</span>
         </div>
       </aside>
@@ -229,9 +258,49 @@ export function CalendarView({
             </IconButton>
           </div>
           <h1 className="page-title text-xl capitalize tracking-tight text-[var(--text-primary)] sm:text-2xl">{title}</h1>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-1)] p-0.5 shadow-sm" role="group" aria-label="Qué ver">
+              {(
+                [
+                  ["mine", "Lo mío"],
+                  ["all", "Todo el equipo"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={scope === id}
+                  onClick={() => setScope(id)}
+                  className="rounded-full px-3 py-1 text-sm font-semibold transition-colors"
+                  style={scope === id ? { background: `color-mix(in srgb, ${ACCENT} 12%, transparent)`, color: ACCENT } : { color: "var(--text-muted)" }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {(
+              [
+                ["event", "Eventos", ACCENT],
+                ["task", "Iniciativas", "var(--brand-sun)"],
+                ["project", "Proyectos", "var(--brand-water)"],
+              ] as const
+            ).map(([k, label, c]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={shown[k]}
+                onClick={() => setShown((s) => ({ ...s, [k]: !s[k] }))}
+                className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-1)] px-3 py-1 text-sm font-semibold shadow-sm transition-opacity"
+                style={{ opacity: shown[k] ? 1 : 0.45, color: "var(--text-primary)" }}
+              >
+                <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: c }} />
+                {label}
+              </button>
+            ))}
+          </div>
           <div
             role="tablist"
-            className="ml-auto flex items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-1)] p-0.5 shadow-sm"
+            className="flex items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-1)] p-0.5 shadow-sm"
           >
             {VIEWS.map((v) => (
               <button
@@ -273,7 +342,8 @@ export function CalendarView({
         </div>
       </section>
 
-      {open && (
+      {open && open.kind && open.kind !== "event" && <WorkDialog ev={open} today={today} onClose={() => setOpen(null)} />}
+      {open && (!open.kind || open.kind === "event") && (
         <EventDialog
           ev={open}
           today={today}
@@ -455,7 +525,7 @@ function MonthView({
               {/* Móvil: puntos; desde sm: pastillas como en Google. */}
               <div className="flex flex-wrap justify-center gap-0.5 sm:hidden">
                 {list.map((ev) => (
-                  <button key={ev.id} type="button" aria-label={ev.title} onClick={() => onOpen(ev)} className="cal-chip h-1.5 w-1.5 rounded-full" style={{ background: ACCENT }} />
+                  <button key={ev.id} type="button" aria-label={ev.title} onClick={() => onOpen(ev)} className="cal-chip h-1.5 w-1.5 rounded-full" style={{ background: accentOf(ev) }} />
                 ))}
               </div>
               <div className="hidden min-w-0 flex-col gap-0.5 sm:flex">
@@ -502,10 +572,10 @@ function MonthChip({
         type="button"
         onClick={() => onOpen(ev)}
         className="cal-chip truncate rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold hover:-translate-y-px"
-        style={chipStyle(going, past)}
+        style={chipStyle(going, past || !!ev.done, accentOf(ev))}
       >
         <span className="flex min-w-0 items-center gap-1">
-          <span className="truncate">{days.length > 1 && day !== days[0] ? `↳ ${ev.title}` : ev.title}</span>
+          <span className="truncate">{days.length > 1 && day !== days[0] ? `↳ ${titleOf(ev)}` : titleOf(ev)}</span>
           {ev.going.length > 0 && (
             <span className="ml-auto hidden xl:block">
               <AvatarStack people={ev.going} size={14} max={3} ring={going ? ACCENT : undefined} />
@@ -520,11 +590,11 @@ function MonthChip({
       type="button"
       onClick={() => onOpen(ev)}
       className="cal-chip flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-[11px] hover:bg-[var(--row-hover)]"
-      style={{ opacity: past ? 0.55 : 1, ...(going ? chipStyle(true, past) : {}) }}
+      style={{ opacity: past || ev.done ? 0.55 : 1, ...(going ? chipStyle(true, past) : {}) }}
     >
-      {!going && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: ACCENT }} />}
+      {!going && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: accentOf(ev) }} />}
       <span className={going ? "font-medium" : "text-[var(--text-secondary)]"}>{hhmm(ev.startsAt)}</span>
-      <span className={`truncate font-semibold ${going ? "" : "text-[var(--text-primary)]"}`}>{ev.title}</span>
+      <span className={`truncate font-semibold ${going ? "" : "text-[var(--text-primary)]"}`}>{titleOf(ev)}</span>
       {ev.going.length > 0 && (
         <span className="ml-auto hidden shrink-0 xl:block">
           <AvatarStack people={ev.going} size={14} max={3} ring={going ? ACCENT : undefined} />
@@ -678,11 +748,11 @@ function WeekView({
                         height: p.height,
                         left: `calc(${(p.col / p.cols) * 100}% + 2px)`,
                         width: `calc(${100 / p.cols}% - 4px)`,
-                        borderLeftColor: going ? "color-mix(in srgb, #000 18%, var(--brand-sea))" : ACCENT,
-                        ...chipStyle(going, past),
+                        borderLeftColor: going ? "color-mix(in srgb, #000 18%, var(--brand-sea))" : accentOf(p.ev),
+                        ...chipStyle(going, past || !!p.ev.done, accentOf(p.ev)),
                       }}
                     >
-                      <span className="truncate font-semibold">{p.ev.title}</span>
+                      <span className="truncate font-semibold">{titleOf(p.ev)}</span>
                       {p.height > 34 && (
                         <span className={going ? "opacity-90" : "text-[var(--text-secondary)]"}>
                           {hhmm(p.ev.startsAt)}
@@ -765,11 +835,11 @@ function AgendaView({
                   onClick={() => onOpen(ev)}
                   className="flex min-w-0 items-center gap-3 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-[var(--row-hover)]"
                 >
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: ACCENT, boxShadow: going ? `0 0 0 3px color-mix(in srgb, ${ACCENT} 25%, transparent)` : undefined }} />
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: accentOf(ev), boxShadow: going ? `0 0 0 3px color-mix(in srgb, ${ACCENT} 25%, transparent)` : undefined }} />
                   <span className="w-24 shrink-0 text-xs tabular-nums text-[var(--text-secondary)]">
                     {ev.allDay ? "Todo el día" : `${hhmm(ev.startsAt)}${ev.endsAt ? ` – ${hhmm(ev.endsAt)}` : ""}`}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--text-primary)]">{ev.title}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--text-primary)]">{titleOf(ev)}</span>
                   {ev.location && <span className="hidden max-w-[30%] truncate text-xs text-[var(--text-muted)] md:block">{ev.location}</span>}
                   {ev.going.length > 0 && <AvatarStack people={ev.going} />}
                 </button>
@@ -1021,6 +1091,58 @@ function EventDialog({
             >
               Ver en #events
             </a>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** Iniciativa o proyecto: solo lectura; se editan en /proyectos. */
+function WorkDialog({ ev, today, onClose }: { ev: CalendarEvent; today: DayKey; onClose: () => void }) {
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const isTask = ev.kind === "task";
+  const accent = accentOf(ev);
+  const late = isTask && !ev.done && eventDays(ev).at(-1)! < today;
+  return createPortal(
+    <div className="modal-backdrop fixed inset-0 z-[200] grid place-items-center p-4" onClick={onClose}>
+      <div className="modal-panel flex max-h-[88vh] w-full max-w-md flex-col gap-4 overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start gap-3">
+          <span className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded" style={{ background: accent }} />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">{isTask ? "Iniciativa" : "Proyecto"}</p>
+            <h3 className="text-xl font-semibold leading-tight text-[var(--text-primary)]">{ev.title}</h3>
+            <p className="text-sm text-[var(--text-secondary)]">{whenLabel(ev)}</p>
+          </div>
+          <button type="button" aria-label="Cerrar" onClick={onClose} className="-mr-2 -mt-2 grid h-8 w-8 shrink-0 place-items-center rounded-full text-[var(--text-muted)] hover:bg-[var(--row-hover)]">
+            ✕
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {isTask && (
+            <span className="rounded-full bg-[var(--pill-neutral-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--text-secondary)]">{ev.done ? "Hecha" : "Pendiente"}</span>
+          )}
+          {late && <span className="rounded-full px-2.5 py-0.5 text-[11px] font-bold" style={{ background: "color-mix(in srgb, var(--status-critical) 14%, transparent)", color: "var(--status-critical)" }}>Vencida</span>}
+        </div>
+        <div className="flex flex-col gap-1.5 text-sm text-[var(--text-primary)]">
+          {isTask && ev.projectTitle && <p><span className="text-[var(--text-muted)]">Proyecto: </span>{ev.projectTitle}</p>}
+          <p><span className="text-[var(--text-muted)]">Responsable: </span>{ev.ownerName ?? "Sin asignar"}</p>
+        </div>
+        <div className="flex justify-end">
+          {ev.projectId ? (
+            <Link href={`/proyectos?abrir=${ev.projectId}`} className="rounded-full px-3.5 py-1.5 text-sm font-semibold" style={{ background: `color-mix(in srgb, ${accent} 18%, transparent)`, color: "var(--text-primary)" }}>
+              Abrir proyecto
+            </Link>
+          ) : (
+            <span className="text-xs text-[var(--text-muted)]">Tarea sin proyecto</span>
           )}
         </div>
       </div>

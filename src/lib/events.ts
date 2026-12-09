@@ -27,6 +27,15 @@ export type CalendarEvent = {
   going: CalendarPerson[];
   notGoing: CalendarPerson[];
   suggested: CalendarPerson[];
+  /** Qué es: un evento (por defecto), una iniciativa de un proyecto o un proyecto entero (barra de fechas). */
+  kind?: "event" | "task" | "project";
+  /** Iniciativa hecha. */
+  done?: boolean;
+  /** Es del usuario: responsable de la iniciativa / del proyecto, o con alguna iniciativa asignada en él. */
+  mine?: boolean;
+  projectId?: string | null;
+  projectTitle?: string | null;
+  ownerName?: string | null;
 };
 
 export const TZ = "Europe/Madrid";

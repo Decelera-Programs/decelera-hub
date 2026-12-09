@@ -93,3 +93,99 @@ export async function getCalendarEvents(): Promise<CalendarEvent[]> {
     };
   });
 }
+
+type TaskRow = {
+  id: string;
+  project_id: string | null;
+  label: string;
+  done: boolean;
+  owner_id: string | null;
+  due_date: string | null;
+  starts_at: string | null;
+  duration_min: number | null;
+};
+type ProjectRow = {
+  id: string;
+  title: string;
+  health: string;
+  owner_id: string | null;
+  start_date: string | null;
+  end_date: string | null;
+};
+
+const NO_PEOPLE: CalendarPerson[] = [];
+
+/**
+ * Iniciativas (puntos de checklist con fecha) y proyectos (barra de inicio–fin) como entradas del calendario.
+ * Solo lectura: se editan en /proyectos. `mine` marca lo del usuario para el filtro "Lo mío".
+ */
+export async function getCalendarWork(meId: string): Promise<CalendarEvent[]> {
+  const [{ data: t, error: tErr }, { data: p, error: pErr }] = await Promise.all([
+    hubDb
+      .from("project_tasks")
+      .select("id, project_id, label, done, owner_id, due_date, starts_at, duration_min")
+      .or("due_date.not.is.null,starts_at.not.is.null")
+      .limit(2000),
+    hubDb.from("projects").select("id, title, health, owner_id, start_date, end_date").limit(500),
+  ]);
+  if (tErr) throw new Error(`hub.project_tasks: ${tErr.message}`);
+  if (pErr) throw new Error(`hub.projects: ${pErr.message}`);
+  const tasks = (t ?? []) as TaskRow[];
+  const projects = (p ?? []) as ProjectRow[];
+  const projById = new Map(projects.map((x) => [x.id, x]));
+
+  const ownerIds = [...new Set([...tasks.map((x) => x.owner_id), ...projects.map((x) => x.owner_id)].filter((x): x is string => !!x))];
+  const names = new Map<string, string>();
+  if (ownerIds.length > 0) {
+    const { data: mem } = await hubDb.from("members").select("id, email, full_name").in("id", ownerIds);
+    for (const m of (mem ?? []) as { id: string; email: string; full_name: string | null }[]) names.set(m.id, m.full_name || m.email);
+  }
+
+  // Proyectos donde el usuario tiene alguna iniciativa (cuenta como suyo, igual que el filtro "Míos" de /proyectos).
+  const withMyTask = new Set(tasks.filter((x) => x.owner_id === meId && x.project_id).map((x) => x.project_id!));
+
+  const base = { description: null, location: null, url: null, eventTz: "UTC", source: null, slackUrl: null, googleUrl: null, going: NO_PEOPLE, notGoing: NO_PEOPLE, suggested: NO_PEOPLE };
+  const out: CalendarEvent[] = [];
+
+  for (const x of tasks) {
+    const proj = x.project_id ? projById.get(x.project_id) : null;
+    const common = {
+      ...base,
+      id: `task:${x.id}`,
+      title: x.label || "Iniciativa",
+      kind: "task" as const,
+      done: x.done,
+      mine: x.owner_id === meId,
+      projectId: x.project_id,
+      projectTitle: proj?.title ?? null,
+      ownerName: x.owner_id ? (names.get(x.owner_id) ?? null) : null,
+    };
+    if (x.starts_at) {
+      const end = new Date(new Date(x.starts_at).getTime() + (x.duration_min ?? 60) * 60_000).toISOString();
+      out.push({ ...common, startsAt: x.starts_at, endsAt: end, allDay: false, eventTz: null });
+    } else if (x.due_date) {
+      out.push({ ...common, startsAt: `${x.due_date}T00:00:00Z`, endsAt: null, allDay: true });
+    }
+  }
+
+  for (const x of projects) {
+    if (x.health === "done") continue;
+    const start = x.start_date ?? x.end_date;
+    const end = x.end_date ?? x.start_date;
+    if (!start || !end) continue;
+    out.push({
+      ...base,
+      id: `project:${x.id}`,
+      title: x.title,
+      kind: "project",
+      mine: x.owner_id === meId || withMyTask.has(x.id),
+      projectId: x.id,
+      projectTitle: x.title,
+      ownerName: x.owner_id ? (names.get(x.owner_id) ?? null) : null,
+      startsAt: `${start}T00:00:00Z`,
+      endsAt: `${end}T00:00:00Z`,
+      allDay: true,
+    });
+  }
+  return out;
+}
