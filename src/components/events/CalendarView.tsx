@@ -1,14 +1,17 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { setRsvp } from "@/app/calendario/actions";
+import { createCalendarTask, scheduleTask, setRsvp } from "@/app/calendario/actions";
+import { toggleTask } from "@/app/proyectos/actions";
+import { CreateTaskDialog, type NewTask } from "./calendar-work";
 import {
   addDays,
   addMonths,
   dayOfMonth,
+  durationOf,
   eventDays,
   hhmm,
   longDate,
@@ -16,6 +19,7 @@ import {
   monthGrid,
   monthIndex,
   MONTHS,
+  scheduledFields,
   startOfMonth,
   startOfWeek,
   weekday,
@@ -25,6 +29,7 @@ import {
   type CalendarEvent,
   type CalendarPerson,
   type DayKey,
+  type UnscheduledTask,
   type View,
   VIEWS,
 } from "@/lib/events";
@@ -55,6 +60,52 @@ function titleOf(ev: CalendarEvent): string {
   return ev.kind === "task" ? `${ev.done ? "✓" : "☐"} ${ev.title}` : ev.kind === "project" ? `▬ ${ev.title}` : ev.title;
 }
 
+// --- Planificar: arrastrar, crear y redimensionar iniciativas ---
+const MIME = "application/x-decelera-task";
+type DropTarget = { day: DayKey; minutes: number | null };
+type CalActions = {
+  /** Suelta una iniciativa en un día (y hora, o null = día completo / conservar su hora). */
+  drop: (id: string, t: DropTarget) => void;
+  create: (day: DayKey, minutes: number | null) => void;
+  resize: (ev: CalendarEvent, durationMin: number, commit: boolean) => void;
+};
+const CalCtx = createContext<CalActions | null>(null);
+
+function dragProps(cal: CalActions | null, ev: CalendarEvent) {
+  if (!cal || ev.kind !== "task") return {};
+  return {
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.setData(MIME, ev.id);
+      e.dataTransfer.effectAllowed = "move";
+    },
+  };
+}
+
+function dropProps(cal: CalActions | null, day: DayKey, minutesAt?: (e: React.DragEvent<HTMLElement>) => number) {
+  if (!cal) return {};
+  return {
+    onDragOver: (e: React.DragEvent<HTMLElement>) => {
+      if (e.dataTransfer.types.includes(MIME)) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+      }
+    },
+    onDrop: (e: React.DragEvent<HTMLElement>) => {
+      const id = e.dataTransfer.getData(MIME);
+      if (!id) return;
+      e.preventDefault();
+      cal.drop(id, { day, minutes: minutesAt ? minutesAt(e) : null });
+    },
+  };
+}
+
+/** Minuto del día bajo el puntero en una columna de la rejilla horaria, ajustado a `step` minutos. */
+function slotMinutes(clientY: number, el: HTMLElement, step: number): number {
+  const raw = ((clientY - el.getBoundingClientRect().top) / HOUR_PX) * 60;
+  return Math.max(0, Math.min(24 * 60 - step, Math.floor(raw / step) * step));
+}
+
 function chipStyle(going: boolean, past: boolean, accent: string = ACCENT): React.CSSProperties {
   return {
     background: going ? accent : `color-mix(in srgb, ${accent} 13%, var(--surface-1))`,
@@ -76,11 +127,15 @@ function withAnswer(ev: CalendarEvent, me: CalendarPerson, response: "voy" | "no
 
 export function CalendarView({
   events: initialEvents,
+  unscheduled: initialUnscheduled = [],
+  projects = [],
   today,
   me,
   initialView = "semana",
 }: {
   events: CalendarEvent[];
+  unscheduled?: UnscheduledTask[];
+  projects?: { id: string; title: string }[];
   today: DayKey;
   me: CalendarPerson;
   initialView?: View;
@@ -97,21 +152,32 @@ export function CalendarView({
     setLastProp(initialEvents);
     setLocal(initialEvents);
   }
+  const [unsched, setUnsched] = useState(initialUnscheduled);
+  const [lastUnsched, setLastUnsched] = useState(initialUnscheduled);
+  if (initialUnscheduled !== lastUnsched) {
+    setLastUnsched(initialUnscheduled);
+    setUnsched(initialUnscheduled);
+  }
+  const [createAt, setCreateAt] = useState<DropTarget | null>(null);
+  const [planError, setPlanError] = useState<string | null>(null);
+  const [creating, startCreating] = useTransition();
   const [rsvpError, setRsvpError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
   // Filtro: por defecto solo lo mío (iniciativas y proyectos); los eventos del equipo salen siempre.
   const [scope, setScope] = useState<"mine" | "all">("mine");
   const [shown, setShown] = useState({ event: true, task: true, project: true });
+  const [showDone, setShowDone] = useState(false);
   const events = useMemo(
     () =>
       local
         .filter((e) => {
           const k = e.kind ?? "event";
           if (!shown[k]) return false;
+          if (k === "task" && e.done && !showDone) return false;
           return k === "event" || scope === "all" || e.mine;
         })
         .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
-    [local, scope, shown],
+    [local, scope, shown, showDone],
   );
   const open = openId ? (events.find((e) => e.id === openId) ?? null) : null;
   const setOpen = (ev: CalendarEvent | null) => {
@@ -149,6 +215,149 @@ export function CalendarView({
     return m;
   }, [events]);
 
+  // Escritura optimista de la planificación: se aplica en local y, si falla, se deshace y se resincroniza.
+  function persist(write: () => Promise<unknown>, before: { l: CalendarEvent[]; u: UnscheduledTask[] }) {
+    setPlanError(null);
+    write().catch((err) => {
+      setLocal(before.l);
+      setUnsched(before.u);
+      setPlanError(err instanceof Error ? err.message : "No se pudo guardar el cambio");
+      router.refresh();
+    });
+  }
+
+  const taskId = (id: string) => id.replace(/^task:/, "");
+
+  function dropTask(id: string, t: DropTarget) {
+    const cur = local.find((e) => e.id === id);
+    const un = unsched.find((u) => u.id === id);
+    if (!cur && !un) return;
+    const dur = cur ? durationOf(cur) : 60;
+    let minutes = t.minutes;
+    // Soltar en una franja de "todo el día" / casilla de mes conserva la hora de una iniciativa que ya la tenía.
+    if (minutes == null && cur && !cur.allDay) {
+      const m = madrid(cur.startsAt);
+      minutes = m.hour * 60 + m.minute;
+    }
+    const fields = scheduledFields(t.day, minutes, dur);
+    const before = { l: local, u: unsched };
+    if (cur) {
+      setLocal((l) => l.map((e) => (e.id === id ? { ...e, ...fields } : e)));
+    } else if (un) {
+      setUnsched((u) => u.filter((x) => x.id !== id));
+      setLocal((l) => [
+        ...l,
+        {
+          ...fields,
+          id,
+          title: un.title,
+          description: null,
+          location: null,
+          url: null,
+          source: null,
+          slackUrl: null,
+          googleUrl: null,
+          going: [],
+          notGoing: [],
+          suggested: [],
+          kind: "task",
+          done: false,
+          mine: true,
+          projectId: un.projectId,
+          projectTitle: un.projectTitle,
+          ownerName: me.name,
+        },
+      ]);
+    }
+    persist(
+      () => scheduleTask(taskId(id), { date: t.day, startsAt: minutes == null ? null : fields.startsAt, durationMin: minutes == null ? null : dur }),
+      before,
+    );
+  }
+
+  /** Quita la fecha: la iniciativa vuelve al panel "Sin fecha". */
+  function unscheduleTask(id: string) {
+    const cur = local.find((e) => e.id === id);
+    if (!cur) return;
+    const before = { l: local, u: unsched };
+    setLocal((l) => l.filter((e) => e.id !== id));
+    setUnsched((u) => [...u, { id, title: cur.title, projectId: cur.projectId ?? null, projectTitle: cur.projectTitle ?? null }]);
+    setOpenId(null);
+    persist(() => scheduleTask(taskId(id), { date: null, startsAt: null, durationMin: null }), before);
+  }
+
+  function resizeTask(ev: CalendarEvent, durationMin: number, commit: boolean) {
+    const dur = Math.min(24 * 60, Math.max(15, durationMin));
+    const before = { l: local, u: unsched };
+    const endsAt = new Date(new Date(ev.startsAt).getTime() + dur * 60_000).toISOString();
+    setLocal((l) => l.map((e) => (e.id === ev.id ? { ...e, endsAt } : e)));
+    if (commit) persist(() => scheduleTask(taskId(ev.id), { date: null, startsAt: ev.startsAt, durationMin: dur }), before);
+  }
+
+  function toggleDone(ev: CalendarEvent) {
+    const done = !ev.done;
+    const before = { l: local, u: unsched };
+    setLocal((l) => l.map((e) => (e.id === ev.id ? { ...e, done } : e)));
+    persist(() => toggleTask(taskId(ev.id), done), before);
+  }
+
+  function createTask(t: NewTask) {
+    setPlanError(null);
+    startCreating(async () => {
+      try {
+        const fields = scheduledFields(t.day, t.minutes, t.durationMin);
+        const { id } = await createCalendarTask({
+          label: t.label,
+          projectId: t.projectId,
+          schedule: { date: t.day, startsAt: t.minutes == null ? null : fields.startsAt, durationMin: t.minutes == null ? null : t.durationMin },
+        });
+        const proj = projects.find((p) => p.id === t.projectId);
+        setLocal((l) => [
+          ...l,
+          {
+            ...fields,
+            id: `task:${id}`,
+            title: t.label,
+            description: null,
+            location: null,
+            url: null,
+            source: null,
+            slackUrl: null,
+            googleUrl: null,
+            going: [],
+            notGoing: [],
+            suggested: [],
+            kind: "task",
+            done: false,
+            mine: true,
+            projectId: t.projectId,
+            projectTitle: proj?.title ?? null,
+            ownerName: me.name,
+          },
+        ]);
+        setCreateAt(null);
+        setAnchor(t.day);
+      } catch (err) {
+        setPlanError(err instanceof Error ? err.message : "No se pudo crear");
+      }
+    });
+  }
+
+  const cal: CalActions = {
+    drop: dropTask,
+    create: (day, minutes) => {
+      setPlanError(null);
+      setCreateAt({ day, minutes });
+    },
+    resize: resizeTask,
+  };
+
+  // Mis iniciativas vencidas (pendientes y con la fecha ya pasada): salen en el panel aunque estés en otro mes.
+  const overdue = useMemo(
+    () => local.filter((e) => e.kind === "task" && e.mine && !e.done && eventDays(e).at(-1)! < today).sort((a, b) => b.startsAt.localeCompare(a.startsAt)),
+    [local, today],
+  );
+
   function step(dir: 1 | -1) {
     setAnchor((a) => (view === "mes" ? addMonths(a, dir) : addDays(a, 7 * dir)));
   }
@@ -178,6 +387,7 @@ export function CalendarView({
   const upcoming = events.filter((ev) => ev.kind !== "project" && eventDays(ev).at(-1)! >= today).slice(0, 6);
 
   return (
+    <CalCtx.Provider value={cal}>
     <div className="cal mx-auto flex w-full max-w-[1500px] min-h-0 flex-1 gap-5 px-3 py-4 sm:px-5 lg:px-6">
       {/* --- Lateral: mini-calendario + próximos --- */}
       <aside className="hidden w-64 shrink-0 flex-col gap-4 overflow-y-auto lg:flex">
@@ -221,6 +431,70 @@ export function CalendarView({
             );
           })}
         </div>
+        {(overdue.length > 0 || unsched.length > 0) && (
+          <div
+            className="card flex flex-col gap-1 p-3"
+            {...dropProps(cal, today, undefined)}
+            onDrop={(e) => {
+              const id = e.dataTransfer.getData(MIME);
+              if (!id) return;
+              e.preventDefault();
+              if (local.some((x) => x.id === id)) unscheduleTask(id);
+            }}
+          >
+            <h3 className="px-1 pb-1 text-sm font-semibold text-[var(--text-primary)]">Por planificar</h3>
+            <p className="px-1 pb-1 text-[11px] text-[var(--text-muted)]">Arrastra una al calendario para darle día y hora. Suelta aquí una del calendario para quitarle la fecha.</p>
+            {overdue.length > 0 && (
+              <p className="px-1 pt-1 text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--status-critical)" }}>
+                Vencidas · {overdue.length}
+              </p>
+            )}
+            {overdue.slice(0, 8).map((ev) => (
+              <button
+                key={ev.id}
+                type="button"
+                {...dragProps(cal, ev)}
+                onClick={() => {
+                  setAnchor(eventDays(ev)[0]);
+                  setOpen(ev);
+                }}
+                title={ev.projectTitle ?? "Sin proyecto"}
+                className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[12px] hover:bg-[var(--row-hover)]"
+              >
+                <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: "var(--status-critical)" }} />
+                <span className="min-w-0 flex-1 truncate font-semibold text-[var(--text-primary)]">{ev.title}</span>
+                <span className="shrink-0 tabular-nums text-[var(--text-muted)]">{dayOfMonth(eventDays(ev)[0])} {MONTHS[monthIndex(eventDays(ev)[0])].slice(0, 3)}</span>
+              </button>
+            ))}
+            {overdue.length > 8 && <p className="px-1.5 text-[11px] text-[var(--text-muted)]">+{overdue.length - 8} más vencidas</p>}
+            {unsched.length > 0 && (
+              <p className="px-1 pt-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Sin fecha · {unsched.length}</p>
+            )}
+            {unsched.slice(0, 10).map((u) => (
+              <div
+                key={u.id}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(MIME, u.id);
+                  e.dataTransfer.effectAllowed = "move";
+                }}
+                title={u.projectTitle ?? "Sin proyecto"}
+                className="flex cursor-grab items-center gap-2 rounded-lg px-1.5 py-1 text-[12px] hover:bg-[var(--row-hover)]"
+              >
+                <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: "var(--brand-sun)" }} />
+                <span className="min-w-0 flex-1 truncate font-semibold text-[var(--text-primary)]">{u.title}</span>
+                <button
+                  type="button"
+                  onClick={() => dropTask(u.id, { day: today, minutes: null })}
+                  className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:bg-[var(--pill-neutral-bg)]"
+                >
+                  Hoy
+                </button>
+              </div>
+            ))}
+            {unsched.length > 10 && <p className="px-1.5 text-[11px] text-[var(--text-muted)]">+{unsched.length - 10} más sin fecha</p>}
+          </div>
+        )}
         <div className="flex flex-col gap-1.5 px-2 text-[11px] text-[var(--text-muted)]">
           <span className="flex items-center gap-2">
             <span className="h-2.5 w-5 rounded" style={chipStyle(true, false)} /> Vas
@@ -234,7 +508,7 @@ export function CalendarView({
           <span className="flex items-center gap-2">
             <span className="h-2.5 w-5 rounded" style={chipStyle(false, false, "var(--brand-water)")} /> ▬ Proyecto (inicio – fin)
           </span>
-          <span className="pt-1">Pincha un evento para decir si vas.</span>
+          <span className="pt-1">Pincha un evento para decir si vas. Clic en un hueco de la semana para crear una iniciativa; arrástrala para moverla y tira del borde inferior para cambiar su duración.</span>
         </div>
       </aside>
 
@@ -259,6 +533,13 @@ export function CalendarView({
           </div>
           <h1 className="page-title text-xl capitalize tracking-tight text-[var(--text-primary)] sm:text-2xl">{title}</h1>
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => cal.create(anchor, null)}
+              className="rounded-full bg-[var(--brand-sea)] px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:opacity-90"
+            >
+              + Iniciativa
+            </button>
             <div className="flex items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-1)] p-0.5 shadow-sm" role="group" aria-label="Qué ver">
               {(
                 [
@@ -297,6 +578,16 @@ export function CalendarView({
                 {label}
               </button>
             ))}
+            <button
+              type="button"
+              aria-pressed={showDone}
+              onClick={() => setShowDone((v) => !v)}
+              title="Mostrar también las iniciativas ya hechas"
+              className="rounded-full border border-[var(--border)] bg-[var(--surface-1)] px-3 py-1 text-sm font-semibold shadow-sm transition-opacity"
+              style={{ opacity: showDone ? 1 : 0.45, color: "var(--text-primary)" }}
+            >
+              ✓ Hechas
+            </button>
           </div>
           <div
             role="tablist"
@@ -342,7 +633,7 @@ export function CalendarView({
         </div>
       </section>
 
-      {open && open.kind && open.kind !== "event" && <WorkDialog ev={open} today={today} onClose={() => setOpen(null)} />}
+      {open && open.kind && open.kind !== "event" && <WorkDialog ev={open} today={today} onToggle={() => toggleDone(open)} onUnschedule={() => unscheduleTask(open.id)} onClose={() => setOpen(null)} />}
       {open && (!open.kind || open.kind === "event") && (
         <EventDialog
           ev={open}
@@ -354,7 +645,24 @@ export function CalendarView({
           onClose={() => setOpen(null)}
         />
       )}
+      {createAt && (
+        <CreateTaskDialog
+          day={createAt.day}
+          minutes={createAt.minutes}
+          projects={projects}
+          error={planError}
+          saving={creating}
+          onCreate={createTask}
+          onClose={() => setCreateAt(null)}
+        />
+      )}
+      {planError && !createAt && (
+        <div role="alert" className="fixed bottom-4 left-1/2 z-[210] -translate-x-1/2 rounded-full bg-[var(--status-critical)] px-4 py-2 text-sm font-semibold text-white shadow-lg">
+          {planError}
+        </div>
+      )}
     </div>
+    </CalCtx.Provider>
   );
 }
 
@@ -494,6 +802,7 @@ function MonthView({
 }) {
   const days = monthGrid(anchor);
   const month = monthIndex(anchor);
+  const cal = useContext(CalCtx);
   return (
     <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="grid grid-cols-7 border-b border-[var(--border)]">
@@ -512,6 +821,7 @@ function MonthView({
           return (
             <div
               key={d}
+              {...dropProps(cal, d)}
               className="flex min-h-0 min-w-0 flex-col gap-0.5 border-[var(--border)] p-1"
               style={{
                 borderRightWidth: i % 7 === 6 ? 0 : 1,
@@ -566,10 +876,12 @@ function MonthChip({
   const days = eventDays(ev);
   const past = days[days.length - 1] < today;
   const block = ev.allDay || days.length > 1;
+  const drag = dragProps(useContext(CalCtx), ev);
   if (block) {
     return (
       <button
         type="button"
+        {...drag}
         onClick={() => onOpen(ev)}
         className="cal-chip truncate rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold hover:-translate-y-px"
         style={chipStyle(going, past || !!ev.done, accentOf(ev))}
@@ -588,6 +900,7 @@ function MonthChip({
   return (
     <button
       type="button"
+      {...drag}
       onClick={() => onOpen(ev)}
       className="cal-chip flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-[11px] hover:bg-[var(--row-hover)]"
       style={{ opacity: past || ev.done ? 0.55 : 1, ...(going ? chipStyle(true, past) : {}) }}
@@ -681,12 +994,38 @@ function WeekView({
   }, []);
 
   // La franja de arriba va en tres filas para que no se mezclen: eventos, proyectos e iniciativas.
+  const cal = useContext(CalCtx);
   const [moreTasks, setMoreTasks] = useState(false);
+  const [moreProjects, setMoreProjects] = useState(false);
+  const PROJECT_LANES = 2;
+
+  // Proyectos de la semana como barras que cruzan los días (columna inicio–fin), en filas ("carriles") sin solaparse.
+  const projectSegs = (() => {
+    const found = new Map<string, { ev: CalendarEvent; s: number; e: number; lane: number }>();
+    days.forEach((d, i) => {
+      for (const ev of byDay.get(d) ?? []) {
+        if (ev.kind !== "project") continue;
+        const cur = found.get(ev.id);
+        if (cur) cur.e = i;
+        else found.set(ev.id, { ev, s: i, e: i, lane: 0 });
+      }
+    });
+    const segs = [...found.values()].sort((a, b) => a.s - b.s || b.e - b.s - (a.e - a.s) || a.ev.title.localeCompare(b.ev.title));
+    const laneEnd: number[] = [];
+    for (const g of segs) {
+      let lane = laneEnd.findIndex((end) => end < g.s);
+      if (lane < 0) lane = laneEnd.length;
+      laneEnd[lane] = g.e;
+      g.lane = lane;
+    }
+    return segs;
+  })();
+  const projectLanes = projectSegs.reduce((m, g) => Math.max(m, g.lane + 1), 0);
+  const hiddenProjects = !moreProjects ? projectSegs.filter((g) => g.lane >= PROJECT_LANES).length : 0;
   const TASKS_COLLAPSED = 2;
   const topRows = (
     [
       { key: "event", label: "todo el día" },
-      { key: "project", label: "proyectos" },
       { key: "task", label: "iniciativas" },
     ] as const
   )
@@ -712,6 +1051,56 @@ function WeekView({
             <DayNumber day={d} today={today} size={34} />
           </div>
         ))}
+        {projectSegs.length > 0 && (
+          <>
+            <span className="flex flex-col items-end self-start pr-2 pt-1 text-right text-[10px] text-[var(--text-muted)]">
+              <span className="truncate">proyectos</span>
+              {moreProjects && projectLanes > PROJECT_LANES && (
+                <button type="button" onClick={() => setMoreProjects(false)} className="font-semibold hover:underline">
+                  ▴ menos
+                </button>
+              )}
+            </span>
+            <div className="col-span-7 grid grid-cols-7 gap-y-0.5 border-l border-[var(--border)] p-0.5 pb-1">
+              {projectSegs
+                .filter((g) => moreProjects || g.lane < PROJECT_LANES)
+                .map((g) => {
+                  const dys = eventDays(g.ev);
+                  const clipL = dys[0] < days[0];
+                  const clipR = dys[dys.length - 1] > days[6];
+                  return (
+                    <button
+                      key={g.ev.id}
+                      type="button"
+                      onClick={() => onOpen(g.ev)}
+                      title={g.ev.title}
+                      className="cal-chip mx-0.5 min-w-0 truncate px-1.5 py-0.5 text-left text-[11px] font-semibold hover:-translate-y-px"
+                      style={{
+                        ...chipStyle(false, dys[dys.length - 1] < today, accentOf(g.ev)),
+                        gridColumn: `${g.s + 1} / ${g.e + 2}`,
+                        gridRow: g.lane + 1,
+                        borderRadius: `${clipL ? 2 : 6}px ${clipR ? 2 : 6}px ${clipR ? 2 : 6}px ${clipL ? 2 : 6}px`,
+                      }}
+                    >
+                      {clipL ? "◂ " : ""}
+                      {titleOf(g.ev)}
+                      {clipR ? " ▸" : ""}
+                    </button>
+                  );
+                })}
+              {hiddenProjects > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setMoreProjects(true)}
+                  className="rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold text-[var(--text-muted)] hover:bg-[var(--row-hover)]"
+                  style={{ gridColumn: "1 / 8", gridRow: PROJECT_LANES + 1 }}
+                >
+                  +{hiddenProjects} {hiddenProjects === 1 ? "proyecto más" : "proyectos más"}
+                </button>
+              )}
+            </div>
+          </>
+        )}
         {topRows.map((row) => (
           <Fragment key={row.key}>
             <span className="flex flex-col items-end self-start pr-2 pt-1 text-right text-[10px] text-[var(--text-muted)]">
@@ -726,7 +1115,7 @@ function WeekView({
               const cut = row.key === "task" && !moreTasks && list.length > TASKS_COLLAPSED;
               const shownList = cut ? list.slice(0, TASKS_COLLAPSED) : list;
               return (
-                <div key={days[i]} className="flex min-w-0 flex-col gap-0.5 border-l border-[var(--border)] p-0.5 pb-1">
+                <div key={days[i]} {...dropProps(cal, days[i])} className="flex min-w-0 flex-col gap-0.5 border-l border-[var(--border)] p-0.5 pb-1">
                   {shownList.map((ev) => (
                     <MonthChip key={ev.id} ev={ev} day={days[i]} today={today} going={isGoing(ev, me)} onOpen={onOpen} />
                   ))}
@@ -759,6 +1148,11 @@ function WeekView({
             return (
               <div
                 key={d}
+                {...dropProps(cal, d, (e) => slotMinutes(e.clientY, e.currentTarget, 15))}
+                onClick={(e) => {
+                  // Clic en un hueco vacío (no en un bloque): nueva iniciativa a esa hora.
+                  if (e.target === e.currentTarget && cal) cal.create(d, slotMinutes(e.clientY, e.currentTarget, 30));
+                }}
                 className="relative border-l border-[var(--border)]"
                 style={{
                   backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${HOUR_PX - 1}px, var(--gridline) ${HOUR_PX - 1}px, var(--gridline) ${HOUR_PX}px)`,
@@ -771,9 +1165,10 @@ function WeekView({
                   const going = isGoing(p.ev, me);
                   const past = d < today;
                   return (
+                    <Fragment key={p.ev.id}>
                     <button
-                      key={p.ev.id}
                       type="button"
+                      {...dragProps(cal, p.ev)}
                       onClick={() => onOpen(p.ev)}
                       className="cal-chip absolute flex flex-col overflow-hidden rounded-lg border-l-[3px] px-1.5 py-1 text-left text-[11px] leading-tight shadow-sm hover:z-10 hover:-translate-y-px"
                       style={{
@@ -801,6 +1196,43 @@ function WeekView({
                         </span>
                       )}
                     </button>
+                    {p.ev.kind === "task" && cal && (
+                      <div
+                        role="separator"
+                        aria-label="Cambiar duración"
+                        title="Arrastra para cambiar la duración"
+                        className="absolute z-20 cursor-ns-resize"
+                        style={{
+                          top: p.top + 1 + p.height - 7,
+                          height: 8,
+                          left: `calc(${(p.col / p.cols) * 100}% + 2px)`,
+                          width: `calc(${100 / p.cols}% - 4px)`,
+                        }}
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const el = e.currentTarget;
+                          el.setPointerCapture(e.pointerId);
+                          const startY = e.clientY;
+                          const startDur = durationOf(p.ev);
+                          let dur = startDur;
+                          const move = (m: PointerEvent) => {
+                            dur = Math.max(15, Math.round((startDur + ((m.clientY - startY) / HOUR_PX) * 60) / 15) * 15);
+                            cal.resize(p.ev, dur, false);
+                          };
+                          const up = () => {
+                            el.removeEventListener("pointermove", move);
+                            el.removeEventListener("pointerup", up);
+                            el.removeEventListener("pointercancel", up);
+                            if (dur !== startDur) cal.resize(p.ev, dur, true);
+                          };
+                          el.addEventListener("pointermove", move);
+                          el.addEventListener("pointerup", up);
+                          el.addEventListener("pointercancel", up);
+                        }}
+                      />
+                    )}
+                    </Fragment>
                   );
                 })}
                 {d === today && nowMin !== null && (
@@ -1133,7 +1565,7 @@ function EventDialog({
 }
 
 /** Iniciativa o proyecto: solo lectura; se editan en /proyectos. */
-function WorkDialog({ ev, today, onClose }: { ev: CalendarEvent; today: DayKey; onClose: () => void }) {
+function WorkDialog({ ev, today, onToggle, onUnschedule, onClose }: { ev: CalendarEvent; today: DayKey; onToggle: () => void; onUnschedule: () => void; onClose: () => void }) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
@@ -1169,7 +1601,17 @@ function WorkDialog({ ev, today, onClose }: { ev: CalendarEvent; today: DayKey; 
           {isTask && ev.projectTitle && <p><span className="text-[var(--text-muted)]">Proyecto: </span>{ev.projectTitle}</p>}
           <p><span className="text-[var(--text-muted)]">Responsable: </span>{ev.ownerName ?? "Sin asignar"}</p>
         </div>
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {isTask && (
+            <>
+              <button type="button" onClick={onToggle} className="mr-auto rounded-full border border-[var(--border)] px-3.5 py-1.5 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--row-hover)]">
+                {ev.done ? "Marcar como pendiente" : "Marcar como hecha"}
+              </button>
+              <button type="button" onClick={onUnschedule} className="rounded-full px-3.5 py-1.5 text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--row-hover)]">
+                Quitar fecha
+              </button>
+            </>
+          )}
           {ev.projectId ? (
             <Link href={`/proyectos?abrir=${ev.projectId}`} className="rounded-full px-3.5 py-1.5 text-sm font-semibold" style={{ background: `color-mix(in srgb, ${accent} 18%, transparent)`, color: "var(--text-primary)" }}>
               Abrir proyecto

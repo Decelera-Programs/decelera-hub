@@ -16,7 +16,7 @@ export default async function CalendarioPage({ searchParams }: { searchParams: P
   const member = await requireMember();
   const { vista } = await searchParams;
   const [eventList, work] = await Promise.all([getCalendarEvents(), getCalendarWork(member.id)]);
-  const events = [...eventList, ...work];
+  const events = [...eventList, ...work.items];
   const today = madrid(new Date().toISOString()).day;
 
   const user = {
@@ -54,6 +54,8 @@ export default async function CalendarioPage({ searchParams }: { searchParams: P
 
       <CalendarView
         events={events}
+        unscheduled={work.unscheduled}
+        projects={work.projects}
         today={today}
         me={{ id: member.id, name: member.full_name, email: member.email, avatarUrl: member.avatar_url }}
         initialView={isView(vista) ? vista : "semana"}

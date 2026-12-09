@@ -175,3 +175,36 @@ export function whenLabel(ev: CalendarEvent): string {
   if (days.length > 1) return `${first} ${start} – ${longDate(days[days.length - 1])} ${hhmm(ev.endsAt)}`;
   return `${first} · ${start} – ${hhmm(ev.endsAt)}`;
 }
+
+/** Iniciativa sin fecha de la persona: sale en el panel "Sin fecha" del calendario. */
+export type UnscheduledTask = { id: string; title: string; projectId: string | null; projectTitle: string | null };
+
+/** Instante UTC de `minutes` (desde medianoche) del día `day` en hora de Madrid (respeta el cambio de hora). */
+export function madridToIso(day: DayKey, minutes: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const want = Date.UTC(y, m - 1, d, 0, minutes);
+  let t = want;
+  for (let i = 0; i < 2; i++) {
+    const p = madrid(new Date(t).toISOString());
+    const got = Date.UTC(Number(p.day.slice(0, 4)), Number(p.day.slice(5, 7)) - 1, Number(p.day.slice(8, 10)), p.hour, p.minute);
+    t += want - got;
+  }
+  return new Date(t).toISOString();
+}
+
+/** Campos de fecha de una iniciativa: con hora (`minutes` + duración) o de día completo (`minutes` null). */
+export function scheduledFields(
+  day: DayKey,
+  minutes: number | null,
+  durationMin: number,
+): Pick<CalendarEvent, "startsAt" | "endsAt" | "allDay" | "eventTz"> {
+  if (minutes == null) return { startsAt: `${day}T00:00:00Z`, endsAt: null, allDay: true, eventTz: "UTC" };
+  const startsAt = madridToIso(day, minutes);
+  return { startsAt, endsAt: new Date(new Date(startsAt).getTime() + durationMin * 60_000).toISOString(), allDay: false, eventTz: null };
+}
+
+/** Duración en minutos de una entrada con hora (60 si no tiene fin). */
+export function durationOf(ev: CalendarEvent): number {
+  if (ev.allDay || !ev.endsAt) return 60;
+  return Math.max(15, Math.round((new Date(ev.endsAt).getTime() - new Date(ev.startsAt).getTime()) / 60_000));
+}

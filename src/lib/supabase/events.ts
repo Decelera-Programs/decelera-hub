@@ -1,5 +1,5 @@
 import "server-only";
-import type { CalendarEvent, CalendarPerson } from "@/lib/events";
+import type { CalendarEvent, CalendarPerson, UnscheduledTask } from "@/lib/events";
 import { hubDb } from "./hub";
 
 const CALENDAR_OWNER = "maru@decelerastartups.com"; // calendario donde el agente crea los eventos
@@ -119,12 +119,16 @@ const NO_PEOPLE: CalendarPerson[] = [];
  * Iniciativas (puntos de checklist con fecha) y proyectos (barra de inicio–fin) como entradas del calendario.
  * Solo lectura: se editan en /proyectos. `mine` marca lo del usuario para el filtro "Lo mío".
  */
-export async function getCalendarWork(meId: string): Promise<CalendarEvent[]> {
+export async function getCalendarWork(meId: string): Promise<{
+  items: CalendarEvent[];
+  unscheduled: UnscheduledTask[];
+  projects: { id: string; title: string }[];
+}> {
   const [{ data: t, error: tErr }, { data: p, error: pErr }] = await Promise.all([
     hubDb
       .from("project_tasks")
       .select("id, project_id, label, done, owner_id, due_date, starts_at, duration_min")
-      .or("due_date.not.is.null,starts_at.not.is.null")
+      .or(`due_date.not.is.null,starts_at.not.is.null,and(owner_id.eq.${meId},done.eq.false)`)
       .limit(2000),
     hubDb.from("projects").select("id, title, health, owner_id, start_date, end_date").limit(500),
   ]);
@@ -146,8 +150,14 @@ export async function getCalendarWork(meId: string): Promise<CalendarEvent[]> {
 
   const base = { description: null, location: null, url: null, eventTz: "UTC", source: null, slackUrl: null, googleUrl: null, going: NO_PEOPLE, notGoing: NO_PEOPLE, suggested: NO_PEOPLE };
   const out: CalendarEvent[] = [];
+  const unscheduled: UnscheduledTask[] = [];
 
   for (const x of tasks) {
+    if (!x.due_date && !x.starts_at) {
+      // Sin fecha: solo las mías y pendientes (la consulta ya las filtra).
+      unscheduled.push({ id: `task:${x.id}`, title: x.label || "Iniciativa", projectId: x.project_id, projectTitle: x.project_id ? (projById.get(x.project_id)?.title ?? null) : null });
+      continue;
+    }
     const proj = x.project_id ? projById.get(x.project_id) : null;
     const common = {
       ...base,
@@ -187,5 +197,9 @@ export async function getCalendarWork(meId: string): Promise<CalendarEvent[]> {
       allDay: true,
     });
   }
-  return out;
+  return {
+    items: out,
+    unscheduled,
+    projects: projects.filter((x) => x.health !== "done").map((x) => ({ id: x.id, title: x.title })).sort((a, b) => a.title.localeCompare(b.title)),
+  };
 }

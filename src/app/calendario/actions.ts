@@ -1,5 +1,6 @@
 "use server";
 
+import { madrid } from "@/lib/events";
 import { requireMember } from "@/lib/hub";
 import { hubDb } from "@/lib/supabase/hub";
 
@@ -34,4 +35,68 @@ export async function setRsvp(eventId: string, response: "voy" | "no_voy"): Prom
     { onConflict: "event_id,member_id" },
   );
   if (upErr) throw new Error(upErr.message);
+}
+
+// --- Iniciativas desde el calendario ---
+// Mismo modelo de permisos que /proyectos (`requireMember`: cualquier miembro edita iniciativas). Sin
+// `revalidatePath`: el calendario aplica los cambios en local y solo refresca si una escritura falla.
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export type TaskSchedule = {
+  /** Día (yyyy-mm-dd) o null para quitar la fecha. */
+  date: string | null;
+  /** Inicio con hora (ISO) o null si es de día completo. */
+  startsAt: string | null;
+  durationMin: number | null;
+};
+
+function cleanSchedule(s: TaskSchedule) {
+  if (s.startsAt) {
+    const t = new Date(s.startsAt);
+    if (Number.isNaN(t.getTime())) throw new Error("hora no válida");
+    const dur = Math.min(24 * 60, Math.max(15, Math.round(s.durationMin ?? 60)));
+    return { due_date: madrid(t.toISOString()).day, starts_at: t.toISOString(), duration_min: dur };
+  }
+  if (s.date) {
+    if (!DAY_RE.test(s.date)) throw new Error("fecha no válida");
+    return { due_date: s.date, starts_at: null, duration_min: null };
+  }
+  return { due_date: null, starts_at: null, duration_min: null };
+}
+
+/** Pone, mueve o quita la fecha (y hora y duración) de una iniciativa. */
+export async function scheduleTask(taskId: string, schedule: TaskSchedule): Promise<void> {
+  await requireMember();
+  const { error } = await hubDb.from("project_tasks").update(cleanSchedule(schedule)).eq("id", taskId);
+  if (error) throw new Error(error.message);
+}
+
+/** Crea una iniciativa (con proyecto opcional) cuyo responsable es quien la crea. */
+export async function createCalendarTask(input: {
+  label: string;
+  projectId: string | null;
+  schedule: TaskSchedule;
+}): Promise<{ id: string }> {
+  const member = await requireMember();
+  const label = input.label.trim().slice(0, 200);
+  if (!label) throw new Error("Escribe un título");
+  let position = 0;
+  if (input.projectId) {
+    const { data: last } = await hubDb
+      .from("project_tasks")
+      .select("position")
+      .eq("project_id", input.projectId)
+      .order("position", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    position = ((last?.position as number | undefined) ?? -1) + 1;
+  }
+  const { data, error } = await hubDb
+    .from("project_tasks")
+    .insert({ label, project_id: input.projectId || null, owner_id: member.id, position, ...cleanSchedule(input.schedule) })
+    .select("id")
+    .single();
+  if (error || !data) throw new Error(error?.message ?? "no se pudo crear");
+  return { id: data.id as string };
 }
