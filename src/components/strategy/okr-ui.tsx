@@ -10,14 +10,17 @@ export function ProgressBar({
   progress,
   expected,
   status,
+  missed = false,
   height = 6,
 }: {
   progress: number | null;
   expected: number | null;
   status: OkrStatus;
+  /** Ya pasó un trimestre cuya meta no se alcanzó: la barra va en rojo. */
+  missed?: boolean;
   height?: number;
 }) {
-  const color = STATUS_COLOR[status];
+  const color = missed ? "var(--status-critical)" : STATUS_COLOR[status];
   return (
     <div
       className="relative w-full overflow-hidden rounded-full"

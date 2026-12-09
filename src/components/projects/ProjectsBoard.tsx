@@ -72,17 +72,20 @@ export function ProjectsBoard({
   members,
   okrOptions,
   currentMemberId,
+  initialOpenId,
 }: {
   columns: ProjectColumn[];
   projects: Project[];
   members: ProjectOwner[];
   okrOptions: OkrOption[];
   currentMemberId: string;
+  /** Proyecto que se abre al cargar (enlace desde /estrategia). */
+  initialOpenId?: string | null;
 }) {
   const router = useRouter();
   const [columns, setColumns] = useState(initialColumns);
   const [projects, setProjects] = useState(initialProjects);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null);
   const [filter, setFilter] = useState<Filter>({ team: "all", mine: false, status: "all" });
   const [view, setViewState] = useState<View>("kanban");
   const [dragId, setDragId] = useState<string | null>(null);
@@ -153,7 +156,7 @@ export function ProjectsBoard({
       projects.filter(
         (p) =>
           (filter.team === "all" || p.team === filter.team) &&
-          (!filter.mine || p.ownerId === currentMemberId) &&
+          (!filter.mine || p.ownerId === currentMemberId || p.tasks.some((t) => t.ownerId === currentMemberId)) &&
           (filter.status === "all" ||
             (filter.status === "done" ? p.health === "done" : p.health !== "done")),
       ),

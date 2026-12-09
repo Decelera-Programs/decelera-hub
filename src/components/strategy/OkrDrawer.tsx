@@ -132,7 +132,7 @@ export function OkrDrawer({
                 )}
               </span>
             </div>
-            <ProgressBar progress={node.progress} expected={node.expected} status={node.status} height={8} />
+            <ProgressBar progress={node.progress} expected={node.expected} status={node.status} missed={node.missed} height={8} />
             {hasMetric && (
               <div className="flex items-baseline justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-4 py-3">
                 <div>
@@ -147,7 +147,7 @@ export function OkrDrawer({
             )}
             {!hasMetric && node.children.length > 0 && (
               <p className="text-xs text-[var(--text-secondary)]">
-                Sin métrica propia: el avance es la media de sus {node.children.length} {node.children[0].item.kind === "kr" ? "KRs" : "iniciativas"}.
+                Sin métrica propia: el avance es la media de sus {node.children.length} {node.children[0].item.kind === "kr" ? "KRs" : "SKRs"}.
               </p>
             )}
           </section>
@@ -197,7 +197,7 @@ export function OkrDrawer({
           {/* Hijos */}
           {node.children.length > 0 && (
             <section>
-              <p className={`${label} mb-2`}>{node.children[0].item.kind === "kr" ? "Key results" : "Iniciativas"}</p>
+              <p className={`${label} mb-2`}>{node.children[0].item.kind === "kr" ? "Key results" : "Secondary key results"}</p>
               <ul className="space-y-1">
                 {node.children.map((c) => (
                   <li key={c.item.id}>
@@ -209,7 +209,7 @@ export function OkrDrawer({
                       <span className="w-9 shrink-0 text-[11px] font-semibold tabular-nums text-[var(--text-muted)]">{c.item.code}</span>
                       <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--text-primary)]">{c.item.title}</span>
                       <span className="w-14 shrink-0">
-                        <ProgressBar progress={c.progress} expected={c.expected} status={c.status} height={4} />
+                        <ProgressBar progress={c.progress} expected={c.expected} status={c.status} missed={c.missed} height={4} />
                       </span>
                       <span className="w-8 shrink-0 text-right text-[11px] tabular-nums text-[var(--text-secondary)]">{pct(c.progress)}</span>
                     </button>
@@ -350,7 +350,7 @@ export function OkrDrawer({
                 onClick={() => onAdd(item.id)}
                 className="rounded-full border border-[var(--border)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--row-hover)]"
               >
-                + {item.kind === "objective" ? "KR" : "Iniciativa"}
+                + {item.kind === "objective" ? "KR" : "SKR"}
               </button>
             )}
             <button

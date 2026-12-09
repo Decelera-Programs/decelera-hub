@@ -30,7 +30,7 @@ const HEALTH_PROJECT: Record<string, string> = {
 
 /**
  * Proyectos del hub (tablero Now/Next/Done), con responsable, fechas, criterio de éxito, tareas y los OKR a los que
- * contribuyen, más los OKR 2027 (objetivos → KRs → iniciativas, con avance). Texto ya preparado, no SQL abierto:
+ * contribuyen, más los OKR 2027 (objetivos → KRs → SKRs (secondary key results), con avance). Texto ya preparado, no SQL abierto:
  * así no se expone nada de miembros más allá del nombre. Los proyectos terminados van sin detalle de tareas.
  */
 export async function loadProjects(): Promise<{ text: string; items: HubItem[] }> {
@@ -124,8 +124,8 @@ export async function loadProjects(): Promise<{ text: string; items: HubItem[] }
   return {
     text:
       `Proyectos del hub (${sorted.length}), ordenados por columna del tablero:\n\n${projectBlocks.join("\n\n")}` +
-      `\n\nOKR 2027 = las prioridades estratégicas de la empresa ("prioridad 2" = objetivo 2). Objetivos → KRs → iniciativas; ` +
-      `el % es el avance frente a la meta anual y sube desde las iniciativas; "0% · aún no toca" significa que no hay datos reales todavía, no que vaya mal; ` +
+      `\n\nOKR 2027 = las prioridades estratégicas de la empresa ("prioridad 2" = objetivo 2). Objetivos → KRs → SKRs (secondary key results); ` +
+      `el % es el avance frente a la meta anual y sube desde los SKR; "0% · aún no toca" significa que no hay datos reales todavía, no que vaya mal; ` +
       `"tocaría" depende de la fecha de hoy:\n\n${prioBlocks.join("\n\n")}`,
     items,
   };

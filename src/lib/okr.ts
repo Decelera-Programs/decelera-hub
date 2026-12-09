@@ -1,10 +1,10 @@
 /**
  * OKR de la empresa (vista /estrategia). Tipos + lógica pura (sin acceso a datos, usable en cliente).
  *
- * Modelo: un árbol objetivo → KR → iniciativa (`hub.okr_items`). Cada nodo puede tener una métrica
+ * Modelo: un árbol objetivo → KR → SKR (secondary key result; kind "initiative" en `hub.okr_items`). Cada nodo puede tener una métrica
  * propia (baseline, metas por trimestre, reales por trimestre). El avance de un nodo es el de su
  * métrica si ya tiene datos reales; si no, la media del avance de sus hijos. Así lo que se mide en
- * las iniciativas sube solo hasta los objetivos.
+ * los SKR sube solo hasta los objetivos.
  */
 import type { ProjectHealth } from "@/lib/projects";
 
@@ -77,7 +77,7 @@ export const STATUS_COLOR: Record<OkrStatus, string> = {
   none: "var(--baseline)",
 };
 
-export const KIND_LABEL: Record<OkrKind, string> = { objective: "Objetivo", kr: "KR", initiative: "Iniciativa" };
+export const KIND_LABEL: Record<OkrKind, string> = { objective: "Objetivo", kr: "KR", initiative: "SKR" };
 
 export type OkrNode = {
   item: OkrItem;
@@ -95,6 +95,10 @@ export type OkrNode = {
   /** Cuántos de esos proyectos están bloqueados / en riesgo (señal de alerta que sube por el árbol). */
   blocked: number;
   atRisk: number;
+  /** Avance que tocaba al cierre del último trimestre terminado (0–1) o null si aún no ha cerrado ninguno. */
+  closedExpected: number | null;
+  /** true si ya pasó un trimestre y no se llegó a su meta (la barra de avance sale en rojo). */
+  missed: boolean;
 };
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
@@ -177,6 +181,8 @@ export function buildOkrTree(
   year = OKR_YEAR,
 ): OkrNode[] {
   const pos = yearPosition(today, year);
+  // Último cierre de trimestre ya superado (1–4), o 0 si aún no ha terminado ninguno.
+  const closedPos = Math.floor(pos);
   const projById = new Map(projects.map((p) => [p.id, p]));
   const kids = new Map<string | null, OkrItem[]>();
   for (const it of items) {
@@ -200,10 +206,17 @@ export function buildOkrTree(
     const childProgress = children.map((c) => c.progress).filter((x): x is number => x != null);
     const childExpected = children.map((c) => c.expected).filter((x): x is number => x != null);
 
+    // Meta al cierre del último trimestre terminado (misma lógica que `expected`, pero en ese corte).
+    const closedExp = closedPos >= 1 && hasOwn ? expectedValue(item, closedPos) : null;
+    const ownClosed = closedExp != null ? fraction(closedExp, start!, item.target!, item.direction) : null;
+    const childClosed = children.map((c) => c.closedExpected).filter((x): x is number => x != null);
+
     // Con datos reales, manda la métrica propia; sin ellos y con hijos medibles, la media de los hijos.
     const useOwn = hasOwn && (last != null || childProgress.length === 0);
     const progress = useOwn ? ownProgress : (mean(childProgress) ?? ownProgress);
     const expected = useOwn ? ownExpected : (mean(childExpected) ?? ownExpected);
+    const closedExpected = useOwn ? ownClosed : (mean(childClosed) ?? ownClosed);
+    const missed = closedExpected != null && closedExpected > 0.02 && (progress ?? 0) < closedExpected - 0.005;
 
     const seen = new Set<string>();
     const own = item.projectIds.map((id) => projById.get(id)).filter((p): p is OkrProject => !!p);
@@ -226,6 +239,8 @@ export function buildOkrTree(
       projects: all,
       blocked: all.filter((p) => p.health === "blocked").length,
       atRisk: all.filter((p) => p.health === "at_risk").length,
+      closedExpected,
+      missed,
     };
   }
 

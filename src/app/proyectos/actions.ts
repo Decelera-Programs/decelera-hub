@@ -129,7 +129,7 @@ export async function updateProject(id: string, patch: ProjectPatch): Promise<vo
   if ("strategic_priority_id" in clean) await pruneOkrLinks(id, clean.strategic_priority_id as string | null);
 }
 
-/** Ids de todos los descendientes (KR / iniciativas) de un objetivo. */
+/** Ids de todos los descendientes (KR / SKR) de un objetivo. */
 async function descendantIds(objectiveId: string): Promise<Set<string>> {
   const { data, error } = await hubDb.from("okr_items").select("id, parent_id");
   if (error) throw new Error(`okr_items: ${error.message}`);
@@ -156,7 +156,7 @@ async function pruneOkrLinks(projectId: string, priorityId: string | null): Prom
   if (stale.length) await hubDb.from("project_okr_links").delete().eq("project_id", projectId).in("item_id", stale);
 }
 
-/** Sustituye los KR / iniciativas enlazados al proyecto; solo valen los de su prioridad estratégica. */
+/** Sustituye los KR / SKR enlazados al proyecto; solo valen los de su prioridad estratégica. */
 export async function setProjectOkrs(projectId: string, itemIds: string[]): Promise<void> {
   await requireMember();
   const { data: proj, error } = await hubDb

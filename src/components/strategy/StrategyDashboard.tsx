@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   STATUS_COLOR,
   buildOkrTree,
@@ -131,11 +132,19 @@ export function StrategyDashboard({
     for (const o of tree) c.set(o.status, (c.get(o.status) ?? 0) + 1);
     return c;
   }, [tree]);
-  const blockedTotal = useMemo(() => {
-    const ids = new Set<string>();
-    for (const o of tree) o.projects.filter((p) => p.health === "blocked").forEach((p) => ids.add(p.id));
-    return ids.size;
+  // Proyectos bloqueados y a qué objetivos frenan.
+  const blockedList = useMemo(() => {
+    const m = new Map<string, { project: OkrProject; objectives: OkrItem[] }>();
+    for (const o of tree)
+      for (const p of o.projects.filter((x) => x.health === "blocked")) {
+        const e = m.get(p.id) ?? { project: p, objectives: [] };
+        e.objectives.push(o.item);
+        m.set(p.id, e);
+      }
+    return [...m.values()];
   }, [tree]);
+  const blockedTotal = blockedList.length;
+  const [blockedOpen, setBlockedOpen] = useState(false);
 
   return (
     <div className="flex-1 overflow-y-auto">
@@ -164,9 +173,14 @@ export function StrategyDashboard({
                 </span>
               ))}
             {blockedTotal > 0 && (
-              <span className="flex items-center gap-1.5 font-semibold" style={{ color: "var(--status-critical)" }}>
-                ⚠ {blockedTotal} {blockedTotal === 1 ? "proyecto bloqueado" : "proyectos bloqueados"} frenan objetivos
-              </span>
+              <button
+                type="button"
+                onClick={() => setBlockedOpen(true)}
+                className="flex items-center gap-1.5 font-semibold underline-offset-2 hover:underline"
+                style={{ color: "var(--status-critical)" }}
+              >
+                ⚠ {blockedTotal} {blockedTotal === 1 ? "proyecto bloqueado" : "proyectos bloqueados"} frenan objetivos · ver cuáles
+              </button>
             )}
           </div>
         )}
@@ -215,7 +229,7 @@ export function StrategyDashboard({
               <section aria-label={`KRs del objetivo ${objective.item.code}`}>
                 <div className="mb-2 flex items-center justify-between px-1">
                   <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                    Objetivo {objective.item.code} · key results e iniciativas
+                    Objetivo {objective.item.code} · KRs y SKRs
                   </h2>
                   <button
                     type="button"
@@ -229,12 +243,11 @@ export function StrategyDashboard({
                 </div>
 
                 <div className="card overflow-hidden">
-                  <div className="hidden grid-cols-[minmax(0,1fr)_110px_170px_150px_120px_64px] items-center gap-3 border-b border-[var(--border)] px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] md:grid">
+                  <div className="hidden grid-cols-[minmax(0,1fr)_110px_170px_150px_64px] items-center gap-3 border-b border-[var(--border)] px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] md:grid">
                     <span>Qué medimos</span>
                     <span>Responsable</span>
                     <span>Avance · marca = hoy</span>
                     <span>Ahora → meta</span>
-                    <span>Estado</span>
                     <span>Proyectos</span>
                   </div>
                   {objective.children.length === 0 && (
@@ -274,6 +287,8 @@ export function StrategyDashboard({
           </>
         )}
       </div>
+
+      {blockedOpen && <BlockedModal list={blockedList} onClose={() => setBlockedOpen(false)} />}
 
       {opened && (
         <OkrDrawer
@@ -385,12 +400,12 @@ function ObjectiveCard({
             <ValueGoal node={node} />
           </span>
         </div>
-        <ProgressBar progress={node.progress} expected={node.expected} status={node.status} height={8} />
+        <ProgressBar progress={node.progress} expected={node.expected} status={node.status} missed={node.missed} height={8} />
       </div>
 
       <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] pt-3 text-[11px] text-[var(--text-secondary)]">
         <span>
-          {krs} KRs · {inis} iniciativas
+          {krs} KRs · {inis} SKRs
           {item.owner && <> · {item.owner}</>}
         </span>
         <span className="flex items-center gap-2">
@@ -431,7 +446,7 @@ function Row({
       onKeyDown={(e) => {
         if (e.key === "Enter") onOpen();
       }}
-      className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-t border-[var(--border)] px-4 py-2.5 transition-colors hover:bg-[var(--row-hover)] md:grid-cols-[minmax(0,1fr)_110px_170px_150px_120px_64px]"
+      className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-t border-[var(--border)] px-4 py-2.5 transition-colors hover:bg-[var(--row-hover)] md:grid-cols-[minmax(0,1fr)_110px_170px_150px_64px]"
       style={{ background: active ? "var(--row-hover)" : depth === 1 ? "var(--row-alt)" : undefined }}
     >
       <div className="flex min-w-0 items-start gap-2" style={{ paddingLeft: depth * 22 }}>
@@ -457,7 +472,7 @@ function Row({
         <span className={`min-w-0 text-[13px] leading-snug text-[var(--text-primary)] ${depth === 0 ? "font-semibold" : ""}`}>
           {item.title}
           {hasKids && !expanded && (
-            <span className="ml-2 text-[11px] font-normal text-[var(--text-muted)]">{node.children.length} iniciativas</span>
+            <span className="ml-2 text-[11px] font-normal text-[var(--text-muted)]">{node.children.length} SKRs</span>
           )}
         </span>
       </div>
@@ -465,15 +480,12 @@ function Row({
       <span className="hidden truncate text-xs text-[var(--text-secondary)] md:block">{item.owner}</span>
 
       <div className="col-span-2 flex items-center gap-2 md:col-span-1">
-        <ProgressBar progress={node.progress} expected={node.expected} status={node.status} />
+        <ProgressBar progress={node.progress} expected={node.expected} status={node.status} missed={node.missed} />
         <span className="w-9 shrink-0 text-right text-xs font-semibold tabular-nums text-[var(--text-primary)]">{pct(node.progress)}</span>
       </div>
 
       <span className="hidden text-xs md:block">
         <ValueGoal node={node} />
-      </span>
-      <span className="hidden md:block">
-        <StatusChip status={node.status} small />
       </span>
       <span className="hidden items-center gap-1 md:flex">
         {node.blocked > 0 && (
@@ -483,6 +495,46 @@ function Row({
         )}
         <ProjectDots projects={node.projects} max={4} />
       </span>
+    </div>
+  );
+}
+
+/** Lista de proyectos bloqueados con los objetivos que frenan; cada uno lleva a su proyecto. */
+function BlockedModal({ list, onClose }: { list: { project: OkrProject; objectives: OkrItem[] }[]; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Proyectos bloqueados"
+      onClick={onClose}
+    >
+      <div className="card max-h-[80vh] w-full max-w-lg overflow-y-auto p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Proyectos bloqueados</h2>
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="text-lg leading-none text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+            ×
+          </button>
+        </div>
+        <ul className="divide-y divide-[var(--border)]">
+          {list.map(({ project, objectives }) => (
+            <li key={project.id}>
+              <Link href={`/proyectos?abrir=${project.id}`} className="block rounded-lg px-2 py-2.5 transition-colors hover:bg-[var(--row-hover)]">
+                <span className="text-[13px] font-semibold text-[var(--text-primary)]">{project.title}</span>
+                <span className="mt-0.5 block text-[11px] text-[var(--text-secondary)]">
+                  Frena: {objectives.map((o) => `Objetivo ${o.code}`).join(", ")}
+                  {project.team && <> · {project.team}</>}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }

@@ -83,7 +83,7 @@ export type Project = {
   endDate: string | null;
   /** Prioridad estratégica = objetivo raíz de /estrategia (`hub.okr_items`, kind=objective). */
   strategicPriorityId: string | null;
-  /** KR / iniciativas enlazados (`hub.project_okr_links`); siempre cuelgan de la prioridad elegida. */
+  /** KR / SKR enlazados (`hub.project_okr_links`); siempre cuelgan de la prioridad elegida. */
   okrIds: string[];
   tasks: ProjectTask[];
   docs: ProjectDoc[];

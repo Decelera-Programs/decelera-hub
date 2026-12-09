@@ -8,7 +8,8 @@ import { getMemberOptions, getProjectColumns, getProjects } from "@/lib/supabase
 
 export const dynamic = "force-dynamic";
 
-export default async function ProyectosPage() {
+export default async function ProyectosPage({ searchParams }: { searchParams: Promise<{ abrir?: string }> }) {
+  const { abrir } = await searchParams;
   const member = await requireMember();
   const [columns, projects, members, okrItems] = await Promise.all([
     getProjectColumns(),
@@ -67,6 +68,7 @@ export default async function ProyectosPage() {
         members={members}
         okrOptions={okrOptions}
         currentMemberId={member.id}
+        initialOpenId={abrir ?? null}
       />
     </div>
   );

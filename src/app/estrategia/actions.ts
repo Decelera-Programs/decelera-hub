@@ -57,7 +57,7 @@ export async function updateOkrItem(id: string, patch: OkrPatch): Promise<void> 
   if (error) throw new Error(`updateOkrItem: ${error.message}`);
 }
 
-/** Añade un objetivo (parentId null), un KR (bajo un objetivo) o una iniciativa (bajo un KR). */
+/** Añade un objetivo (parentId null), un KR (bajo un objetivo) o un SKR (bajo un KR). */
 export async function createOkrItem(parentId: string | null): Promise<OkrItem> {
   await requireAdminWrite();
 
@@ -66,7 +66,7 @@ export async function createOkrItem(parentId: string | null): Promise<OkrItem> {
   if (parentId) {
     const { data: parent, error } = await hubDb.from("okr_items").select("code, kind").eq("id", parentId).single();
     if (error || !parent) throw new Error("Nodo padre no encontrado");
-    if (parent.kind === "initiative") throw new Error("Una iniciativa no puede tener hijos");
+    if (parent.kind === "initiative") throw new Error("Un SKR no puede tener hijos");
     parentCode = parent.code as string;
     kind = parent.kind === "objective" ? "kr" : "initiative";
   }
@@ -90,7 +90,7 @@ export async function createOkrItem(parentId: string | null): Promise<OkrItem> {
       kind,
       position,
       code,
-      title: kind === "objective" ? "Nuevo objetivo" : kind === "kr" ? "Nuevo KR" : "Nueva iniciativa",
+      title: kind === "objective" ? "Nuevo objetivo" : kind === "kr" ? "Nuevo KR" : "Nuevo SKR",
     })
     .select("*")
     .single();

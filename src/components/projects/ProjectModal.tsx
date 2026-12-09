@@ -198,7 +198,7 @@ export function ProjectModal({
                 />
               </div>
               <span className="shrink-0 text-xs font-bold tabular-nums text-[var(--text-secondary)]">
-                {doneCount}/{tasks.length} pasos · {pct}%
+                {doneCount}/{tasks.length} iniciativas · {pct}%
               </span>
             </div>
           )}
@@ -363,7 +363,7 @@ export function ProjectModal({
   );
 }
 
-/** Prioridad estratégica (objetivo) + OKRs (KR / iniciativas de esa prioridad) del proyecto. */
+/** Prioridad estratégica (objetivo) + OKRs (KR / SKR de esa prioridad) del proyecto. */
 function StrategyLinks({
   project,
   okrOptions,
@@ -376,7 +376,7 @@ function StrategyLinks({
   const objectives = okrOptions.filter((o) => o.kind === "objective");
   const priorityId = project.strategicPriorityId;
 
-  // Solo los KR / iniciativas que cuelgan (a cualquier nivel) de la prioridad elegida.
+  // Solo los KR / SKR que cuelgan (a cualquier nivel) de la prioridad elegida.
   const byParent = new Map<string | null, OkrOption[]>();
   for (const o of okrOptions) byParent.set(o.parentId, [...(byParent.get(o.parentId) ?? []), o]);
   const codeCmp = (a: OkrOption, b: OkrOption) => a.code.localeCompare(b.code, undefined, { numeric: true });
@@ -627,7 +627,7 @@ function ChecklistTab({
       }}
     >
       {project.tasks.length === 0 && (
-        <p className="text-xs text-[var(--text-muted)]">Sin pasos todavía. Añade el primero abajo.</p>
+        <p className="text-xs text-[var(--text-muted)]">Sin iniciativas todavía. Añade la primera abajo.</p>
       )}
       {project.tasks.map((t, i) => (
         <div
@@ -691,10 +691,10 @@ function ChecklistTab({
           <select
             value={t.ownerId ?? ""}
             onChange={(e) => handlers.setTaskOwner(project.id, t.id, e.target.value || null)}
-            title="Encargado del punto"
+            title="Responsable de la iniciativa"
             className="max-w-[110px] shrink-0 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-[11px] text-[var(--text-muted)] outline-none hover:border-[var(--border)] focus:border-[var(--brand-water)]"
           >
-            <option value="">— Sin encargado —</option>
+            <option value="">— Sin responsable —</option>
             {members.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name ?? m.email}
@@ -704,7 +704,7 @@ function ChecklistTab({
           <button
             type="button"
             onClick={() => handlers.deleteTask(project.id, t.id)}
-            aria-label="Quitar tarea"
+            aria-label="Quitar iniciativa"
             className="text-xs text-[var(--text-muted)] opacity-0 transition-opacity hover:text-[var(--status-critical)] group-hover:opacity-100"
           >
             ✕
@@ -716,7 +716,7 @@ function ChecklistTab({
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && add()}
-          placeholder="+ Nuevo paso"
+          placeholder="+ Nueva iniciativa"
           className={`${fieldCls} min-w-0 flex-1`}
         />
         <button
