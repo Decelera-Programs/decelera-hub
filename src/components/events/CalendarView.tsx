@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -680,8 +680,21 @@ function WeekView({
     };
   }, []);
 
-  const allDay = days.map((d) => (byDay.get(d) ?? []).filter((ev) => ev.allDay || eventDays(ev).length > 1));
-  const hasAllDay = allDay.some((l) => l.length > 0);
+  // La franja de arriba va en tres filas para que no se mezclen: eventos, proyectos e iniciativas.
+  const [moreTasks, setMoreTasks] = useState(false);
+  const TASKS_COLLAPSED = 2;
+  const topRows = (
+    [
+      { key: "event", label: "todo el día" },
+      { key: "project", label: "proyectos" },
+      { key: "task", label: "iniciativas" },
+    ] as const
+  )
+    .map((r) => ({
+      ...r,
+      cols: days.map((d) => (byDay.get(d) ?? []).filter((ev) => (ev.allDay || eventDays(ev).length > 1) && (ev.kind ?? "event") === r.key)),
+    }))
+    .filter((r) => r.cols.some((l) => l.length > 0));
   const gridCols = "grid-cols-[52px_repeat(7,minmax(0,1fr))]";
 
   return (
@@ -699,18 +712,38 @@ function WeekView({
             <DayNumber day={d} today={today} size={34} />
           </div>
         ))}
-        {hasAllDay && (
-          <>
-            <span className="self-center pr-2 text-right text-[10px] text-[var(--text-muted)]">todo el día</span>
-            {allDay.map((list, i) => (
-              <div key={days[i]} className="flex min-w-0 flex-col gap-0.5 border-l border-[var(--border)] p-0.5 pb-1">
-                {list.map((ev) => (
-                  <MonthChip key={ev.id} ev={ev} day={days[i]} today={today} going={isGoing(ev, me)} onOpen={onOpen} />
-                ))}
-              </div>
-            ))}
-          </>
-        )}
+        {topRows.map((row) => (
+          <Fragment key={row.key}>
+            <span className="flex flex-col items-end self-start pr-2 pt-1 text-right text-[10px] text-[var(--text-muted)]">
+              <span className="truncate">{row.label}</span>
+              {row.key === "task" && moreTasks && row.cols.some((l) => l.length > TASKS_COLLAPSED) && (
+                <button type="button" onClick={() => setMoreTasks(false)} className="font-semibold hover:underline">
+                  ▴ menos
+                </button>
+              )}
+            </span>
+            {row.cols.map((list, i) => {
+              const cut = row.key === "task" && !moreTasks && list.length > TASKS_COLLAPSED;
+              const shownList = cut ? list.slice(0, TASKS_COLLAPSED) : list;
+              return (
+                <div key={days[i]} className="flex min-w-0 flex-col gap-0.5 border-l border-[var(--border)] p-0.5 pb-1">
+                  {shownList.map((ev) => (
+                    <MonthChip key={ev.id} ev={ev} day={days[i]} today={today} going={isGoing(ev, me)} onOpen={onOpen} />
+                  ))}
+                  {cut && (
+                    <button
+                      type="button"
+                      onClick={() => setMoreTasks(true)}
+                      className="rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold text-[var(--text-muted)] hover:bg-[var(--row-hover)]"
+                    >
+                      +{list.length - TASKS_COLLAPSED} más
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </Fragment>
+        ))}
       </div>
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
         <div className={`relative grid ${gridCols}`} style={{ height: 24 * HOUR_PX }}>
