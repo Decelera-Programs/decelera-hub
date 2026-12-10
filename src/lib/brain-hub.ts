@@ -173,7 +173,7 @@ export async function loadAgents(): Promise<{ text: string; items: HubAgentInfo[
       .map((f) => `${systems.get(f.from) ?? f.from} → ${systems.get(f.to) ?? f.to}: ${f.label} (${f.when})`)
       .join("; ");
     const steps = (AGENT_FLOWS[a.id]?.nodes ?? []).map((n) => n.label).join(" → ");
-    const activity = live.get(a.id) ?? (a.id === "main" ? "No registra su actividad en el hub todavía." : "");
+    const activity = live.get(a.id) ?? "";
     items.push({ ref, id: a.id, label: a.label, snippet: detail });
     return [
       `[${ref}] ${a.label}`,

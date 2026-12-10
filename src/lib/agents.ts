@@ -117,9 +117,10 @@ export const KNOWN_AGENTS: { id: string; label: string; emoji: string; descripti
     label: "Maru 2.0 (outbound)",
     emoji: "🎯",
     description:
-      "En construcción (2026-12-10). Busca founders early stage europeos para Menorca 2027 con Exa, los filtra, " +
-      "comprueba que no estén ya en Attio, prepara un resumen y redacta el primer mensaje, que Carlos aprueba por " +
-      "DM antes de que salga. Varias piezas, cada una con su cola; un único agente toca LinkedIn. Aún no envía nada.",
+      "En construcción. Fase 1 hecha (2026-12-10) y aún sin programar: busca founders early stage europeos para " +
+      "Menorca 2027 con Exa, los filtra, comprueba que no estén ya en Attio, prepara un resumen y redacta el primer " +
+      "mensaje, que Carlos aprueba por DM; resumen diario y propuesta semanal de mejora. Faltan (fase 2): el agente " +
+      "de LinkedIn (único que toca la cuenta), la conversación y los seguimientos, el registro en Attio y las llamadas.",
     vpsPath: "/home/maru/.openclaw/agents/maru-outbound",
   },
 ];

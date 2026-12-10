@@ -5,20 +5,15 @@
  *
  * Definido a mano a partir de lo que hace cada agente en el VPS (~/.openclaw/agents + skills de Maru). Si un
  * agente cambia de flujo, se actualiza aquí. Las flechas con `eventTypes` (o `source`) se anotan con la
- * actividad real de los últimos 7 días (hub.agent_audit_events); Maru todavía no registra su actividad en el
- * Brain, así que sus flechas salen sin cifra.
+ * actividad real de los últimos 7 días (hub.agent_audit_events).
+ *
+ * 2026-12-10 (Carlos): la Maru antigua (`main`) sale del mapa; Maru 2.0 se dibuja tal y como está, con las
+ * piezas que faltan marcadas (`pending`: flecha discontinua y "falta").
  */
 
-export type MapAgentId = "main" | "inbound-follow-up" | "events" | "invoices" | "infra-watch" | "dm-router" | "maru-outbound";
+export type MapAgentId = "inbound-follow-up" | "events" | "invoices" | "infra-watch" | "dm-router" | "maru-outbound";
 
 export const MAP_AGENTS: { id: MapAgentId; label: string; emoji: string; color: string; what: string }[] = [
-  {
-    id: "main",
-    label: "Maru",
-    emoji: "🤝",
-    color: "#e07b1a",
-    what: "Outreach por LinkedIn a founders (EU y LATAM) y seguimiento de calls reservadas.",
-  },
   {
     id: "inbound-follow-up",
     label: "Inbound Follow-Up",
@@ -59,7 +54,7 @@ export const MAP_AGENTS: { id: MapAgentId; label: string; emoji: string; color: 
     label: "Maru 2.0 (outbound)",
     emoji: "🎯",
     color: "#d6336c",
-    what: "En construcción: founders para Menorca 2027 (Exa), dedup contra Attio, mensajes que Carlos aprueba por DM; envío por LinkedIn en la fase 2.",
+    what: "En construcción (fase 1 hecha, aún sin programar): busca founders para Menorca 2027 con Exa, filtra, descarta los que ya están en Attio, resume y redacta; Carlos aprueba cada mensaje por DM. Faltan: agente de LinkedIn, conversación y seguimientos, Attio y llamadas.",
   },
 ];
 
@@ -109,6 +104,8 @@ export type MapFlow = {
   eventTypes?: string[];
   /** Para flechas que se distinguen por origen del dato (events: email vs exa). */
   source?: "email" | "exa";
+  /** Pieza que aún no existe: se dibuja discontinua y con "falta". */
+  pending?: boolean;
 };
 
 export const MAP_FLOWS: MapFlow[] = [
@@ -144,20 +141,20 @@ export const MAP_FLOWS: MapFlow[] = [
   { id: "f-upload", agent: "invoices", from: "slack-invoices", to: "carmen", label: "PDFs de #facturas → Carmen", when: "último día 19:00" },
   { id: "f-remind", agent: "invoices", from: "slack-invoices", to: "slack-invoices", label: "Recordatorio día 25", when: "día 25",
     eventTypes: ["factura_recordatorio"] },
-  // Maru 2.0 (maru-outbound, 2026-12-10, en construcción)
-  { id: "o-source", agent: "maru-outbound", from: "exa", to: "supabase", label: "Busca y filtra founders", when: "L–V 7:00",
-    eventTypes: ["maru_sourced", "maru_qualified", "maru_discarded"] },
-  { id: "o-dedup", agent: "maru-outbound", from: "attio", to: "supabase", label: "Comprueba duplicados (solo lectura)", when: "tras el filtro",
+  // Maru 2.0 (maru-outbound). Hecho (2026-12-10), se lanza a mano hasta que Carlos dé el OK a programarlo.
+  { id: "o-source", agent: "maru-outbound", from: "exa", to: "supabase", label: "Busca, filtra e investiga founders", when: "a mano (sin programar)",
+    eventTypes: ["maru_sourced", "maru_qualified", "maru_discarded", "maru_enriched"] },
+  { id: "o-dedup", agent: "maru-outbound", from: "attio", to: "supabase", label: "Comprueba duplicados (solo lectura)", when: "al investigar",
     eventTypes: ["maru_duplicate"] },
-  { id: "o-approve", agent: "maru-outbound", from: "supabase", to: "slack", label: "Mensajes para aprobar (DM a Carlos)", when: "al redactar",
-    eventTypes: ["maru_approval_requested", "maru_approved", "maru_rejected"] },
-  { id: "o-linkedin", agent: "maru-outbound", from: "supabase", to: "linkedin", label: "Envía por LinkedIn (fase 2)", when: "L–V 9–18",
-    eventTypes: ["maru_linkedin_sent"] },
-  // Maru
-  { id: "m-inmail", agent: "main", from: "linkedin", to: "linkedin", label: "InMails a founders", when: "L–V" },
-  { id: "m-leads", agent: "main", from: "linkedin", to: "attio", label: "Leads · enriquece stealth", when: "con cada envío" },
-  { id: "m-summary", agent: "main", from: "linkedin", to: "slack", label: "Resumen de outreach", when: "L–V 9:00" },
-  { id: "m-calls", agent: "main", from: "calendly", to: "slack", label: "Calls reservadas", when: "lunes" },
+  { id: "o-approve", agent: "maru-outbound", from: "supabase", to: "slack", label: "Mensajes para aprobar y resumen diario (DM a Carlos)", when: "al redactar · 9:00",
+    eventTypes: ["maru_approval_requested"] },
+  { id: "o-decide", agent: "maru-outbound", from: "slack", to: "supabase", label: "Aprobar / Rechazar / correcciones", when: "cada minuto",
+    eventTypes: ["maru_approved", "maru_rejected", "maru_discarded_by_carlos"] },
+  // Maru 2.0: piezas que faltan (fase 2)
+  { id: "o-linkedin", agent: "maru-outbound", from: "supabase", to: "linkedin", label: "Envía por LinkedIn", when: "falta", pending: true },
+  { id: "o-inbox", agent: "maru-outbound", from: "linkedin", to: "supabase", label: "Respuestas y seguimientos", when: "falta", pending: true },
+  { id: "o-attio", agent: "maru-outbound", from: "supabase", to: "attio", label: "Registra el lead en Attio", when: "falta", pending: true },
+  { id: "o-calls", agent: "maru-outbound", from: "calendly", to: "supabase", label: "Llamadas reservadas", when: "falta", pending: true },
 ];
 
 /** Actividad de una flecha en los últimos 7 días, o null si ese agente no la registra. */

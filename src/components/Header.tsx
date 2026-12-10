@@ -1,11 +1,8 @@
 /* eslint-disable @next/next/no-img-element */
-import Link from "next/link";
 import { CustomerJourneyButton } from "./CustomerJourneyButton";
 
-const NAV_LINK_CLASS =
-  "inline-flex items-center rounded-full border px-4 py-2 text-sm font-medium transition-colors";
-
-export function Header({ active = "dashboard" }: { active?: "dashboard" | "maru" }) {
+// Sin enlace a "Canal Maru": la Maru antigua se retiró del Hub (Carlos, 2026-12-10).
+export function Header() {
   return (
     <header className="aurora-light hub-reveal flex flex-wrap items-start justify-between gap-4 rounded-[24px] px-5 py-5 sm:px-8 sm:py-6">
       <div className="flex flex-wrap items-start gap-4">
@@ -22,21 +19,6 @@ export function Header({ active = "dashboard" }: { active?: "dashboard" | "maru"
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {active === "maru" ? (
-          <Link
-            href="/opencall-mexico-2026"
-            className={`${NAV_LINK_CLASS} border-[var(--border)] bg-[var(--surface-1)] text-[var(--text-primary)] hover:bg-[var(--row-hover)]`}
-          >
-            ← Dashboard
-          </Link>
-        ) : (
-          <Link
-            href="/maru"
-            className={`${NAV_LINK_CLASS} border-[var(--border)] bg-[var(--surface-1)] text-[var(--text-primary)] hover:bg-[var(--row-hover)]`}
-          >
-            Canal Maru
-          </Link>
-        )}
         <CustomerJourneyButton />
       </div>
     </header>

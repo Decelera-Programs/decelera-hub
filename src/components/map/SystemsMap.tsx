@@ -203,7 +203,7 @@ export function SystemsMap({ counts }: { counts: Record<string, Record<string, n
             Ver todo
           </button>
         )}
-        <span className="ml-auto text-xs text-[var(--text-muted)]">Cifras: últimos 7 días</span>
+        <span className="ml-auto text-xs text-[var(--text-muted)]">Cifras: últimos 7 días · Discontinua: pieza que falta</span>
       </div>
 
       <div className="card spotlight overflow-hidden p-2 sm:p-3">
@@ -253,7 +253,8 @@ export function SystemsMap({ counts }: { counts: Record<string, Record<string, n
                     stroke={agentColor[g.flow.agent]}
                     strokeWidth={on ? 2.2 : 1.5}
                     strokeLinecap="round"
-                    opacity={on ? 0.85 : 0.1}
+                    opacity={on ? (g.flow.pending ? 0.6 : 0.85) : 0.1}
+                    strokeDasharray={g.flow.pending ? "6 6" : undefined}
                     markerEnd={`url(#arrow-${g.flow.agent})`}
                     className={on && live ? "flow-edge-animated" : undefined}
                     style={{ transition: "opacity 0.2s" }}
@@ -273,13 +274,17 @@ export function SystemsMap({ counts }: { counts: Record<string, Record<string, n
                     left: g.label.x,
                     top: g.label.y,
                     borderColor: `color-mix(in srgb, ${color} 35%, var(--border))`,
-                    opacity: on ? 1 : 0.12,
+                    borderStyle: g.flow.pending ? "dashed" : undefined,
+                    opacity: on ? (g.flow.pending ? 0.75 : 1) : 0.12,
                     transition: "opacity 0.2s",
                   }}
                   title={`${MAP_AGENTS.find((a) => a.id === g.flow.agent)?.label} · ${g.flow.when}`}
                 >
                   <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />
                   {g.flow.label}
+                  {g.flow.pending && (
+                    <span className="rounded-full bg-[var(--pill-neutral-bg)] px-1.5 text-[10px] font-bold text-[var(--text-muted)]">falta</span>
+                  )}
                   {g.count !== null && (
                     <span
                       className="rounded-full px-1.5 text-[10px] font-bold tabular-nums"
@@ -359,7 +364,7 @@ export function SystemsMap({ counts }: { counts: Record<string, Record<string, n
                 {(flows.length ? flows : MAP_FLOWS.filter((f) => f.agent === a.id)).map((f) => {
                   const c = flowCount(f, counts);
                   return (
-                    <span key={f.id} className="flex items-center gap-2 text-xs">
+                    <span key={f.id} className="flex items-center gap-2 text-xs" style={{ opacity: f.pending ? 0.6 : 1 }}>
                       <span className="w-28 shrink-0 truncate text-[var(--text-muted)]">
                         {byId[f.from].label} → {f.to === "gmail-out" ? "founder" : byId[f.to].label}
                       </span>
