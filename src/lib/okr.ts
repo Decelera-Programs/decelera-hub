@@ -181,8 +181,6 @@ export function buildOkrTree(
   year = OKR_YEAR,
 ): OkrNode[] {
   const pos = yearPosition(today, year);
-  // Último cierre de trimestre ya superado (1–4), o 0 si aún no ha terminado ninguno.
-  const closedPos = Math.floor(pos);
   const projById = new Map(projects.map((p) => [p.id, p]));
   const kids = new Map<string | null, OkrItem[]>();
   for (const it of items) {
@@ -206,8 +204,9 @@ export function buildOkrTree(
     const childProgress = children.map((c) => c.progress).filter((x): x is number => x != null);
     const childExpected = children.map((c) => c.expected).filter((x): x is number => x != null);
 
-    // Meta al cierre del último trimestre terminado (misma lógica que `expected`, pero en ese corte).
-    const closedExp = closedPos >= 1 && hasOwn ? expectedValue(item, closedPos) : null;
+    // Meta del trimestre del último dato real (misma lógica que `expected`, pero en ese corte).
+    // (Ya no depende de la fecha: se compara el último dato real con la meta de su trimestre.)
+    const closedExp = last && hasOwn ? expectedValue(item, last.quarter + 1) : null;
     const ownClosed = closedExp != null ? fraction(closedExp, start!, item.target!, item.direction) : null;
     const childClosed = children.map((c) => c.closedExpected).filter((x): x is number => x != null);
 
@@ -216,7 +215,9 @@ export function buildOkrTree(
     const progress = useOwn ? ownProgress : (mean(childProgress) ?? ownProgress);
     const expected = useOwn ? ownExpected : (mean(childExpected) ?? ownExpected);
     const closedExpected = useOwn ? ownClosed : (mean(childClosed) ?? ownClosed);
-    const missed = closedExpected != null && closedExpected > 0.02 && (progress ?? 0) < closedExpected - 0.005;
+    const ownMissed = ownClosed != null && ownClosed > 0.02 && ownProgress != null && ownProgress < ownClosed - 0.005;
+    // Con métrica propia y datos: se compara con su meta. Si no, sale en rojo si algún hijo lo está.
+    const missed = useOwn ? ownMissed : children.some((c) => c.missed);
 
     const seen = new Set<string>();
     const own = item.projectIds.map((id) => projById.get(id)).filter((p): p is OkrProject => !!p);
