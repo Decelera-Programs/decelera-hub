@@ -9,7 +9,7 @@
  * Brain, así que sus flechas salen sin cifra.
  */
 
-export type MapAgentId = "main" | "inbound-follow-up" | "events" | "invoices" | "infra-watch" | "dm-router";
+export type MapAgentId = "main" | "inbound-follow-up" | "events" | "invoices" | "infra-watch" | "dm-router" | "maru-outbound";
 
 export const MAP_AGENTS: { id: MapAgentId; label: string; emoji: string; color: string; what: string }[] = [
   {
@@ -53,6 +53,13 @@ export const MAP_AGENTS: { id: MapAgentId; label: string; emoji: string; color: 
     emoji: "🛎️",
     color: "#c2410c",
     what: "Recibe los privados del equipo al bot Maru y se los pasa al agente que toca (eventos o inbound).",
+  },
+  {
+    id: "maru-outbound",
+    label: "Maru 2.0 (outbound)",
+    emoji: "🎯",
+    color: "#d6336c",
+    what: "En construcción: founders para Menorca 2027 (Exa), dedup contra Attio, mensajes que Carlos aprueba por DM; envío por LinkedIn en la fase 2.",
   },
 ];
 
@@ -137,6 +144,15 @@ export const MAP_FLOWS: MapFlow[] = [
   { id: "f-upload", agent: "invoices", from: "slack-invoices", to: "carmen", label: "PDFs de #facturas → Carmen", when: "último día 19:00" },
   { id: "f-remind", agent: "invoices", from: "slack-invoices", to: "slack-invoices", label: "Recordatorio día 25", when: "día 25",
     eventTypes: ["factura_recordatorio"] },
+  // Maru 2.0 (maru-outbound, 2026-12-10, en construcción)
+  { id: "o-source", agent: "maru-outbound", from: "exa", to: "supabase", label: "Busca y filtra founders", when: "L–V 7:00",
+    eventTypes: ["maru_sourced", "maru_qualified", "maru_discarded"] },
+  { id: "o-dedup", agent: "maru-outbound", from: "attio", to: "supabase", label: "Comprueba duplicados (solo lectura)", when: "tras el filtro",
+    eventTypes: ["maru_duplicate"] },
+  { id: "o-approve", agent: "maru-outbound", from: "supabase", to: "slack", label: "Mensajes para aprobar (DM a Carlos)", when: "al redactar",
+    eventTypes: ["maru_approval_requested", "maru_approved", "maru_rejected"] },
+  { id: "o-linkedin", agent: "maru-outbound", from: "supabase", to: "linkedin", label: "Envía por LinkedIn (fase 2)", when: "L–V 9–18",
+    eventTypes: ["maru_linkedin_sent"] },
   // Maru
   { id: "m-inmail", agent: "main", from: "linkedin", to: "linkedin", label: "InMails a founders", when: "L–V" },
   { id: "m-leads", agent: "main", from: "linkedin", to: "attio", label: "Leads · enriquece stealth", when: "con cada envío" },

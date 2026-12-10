@@ -1,10 +1,14 @@
 /** Tipos y catálogos compartidos para el dashboard de auditoría de agentes (`/agentes`). Los datos
  * viven en `hub.agent_audit_runs` / `hub.agent_audit_events` (ver src/lib/supabase/agents.ts) — ambos
- * escritos por los propios agentes (`inbound-follow-up`, `events` e `invoices`) a través de un script compartido en
+ * escritos por los propios agentes (`inbound-follow-up`, `events`, `invoices`, `maru-outbound`…) a través de un script compartido en
  * el VPS, no por esta app. */
 
 export type AgentRunStatus = "running" | "success" | "error" | "no_op";
-export type AgentPass = "fast" | "slow" | "email" | "exa" | "recordatorio" | null;
+// Maru 2.0 (maru-outbound, 2026-12-10): cada pieza es un agente con su propia cola y registra su pass.
+export type AgentPass =
+  | "fast" | "slow" | "email" | "exa" | "recordatorio"
+  | "buscador" | "filtro" | "investigador" | "redactor" | "linkedin" | "conversacion" | "supervisor"
+  | null;
 
 export type AgentRun = {
   id: string;
@@ -108,6 +112,16 @@ export const KNOWN_AGENTS: { id: string; label: string; emoji: string; descripti
       "trabajo él mismo (2026-12-02).",
     vpsPath: "/home/maru/.openclaw/agents/dm-router",
   },
+  {
+    id: "maru-outbound",
+    label: "Maru 2.0 (outbound)",
+    emoji: "🎯",
+    description:
+      "En construcción (2026-12-10). Busca founders early stage europeos para Menorca 2027 con Exa, los filtra, " +
+      "comprueba que no estén ya en Attio, prepara un resumen y redacta el primer mensaje, que Carlos aprueba por " +
+      "DM antes de que salga. Varias piezas, cada una con su cola; un único agente toca LinkedIn. Aún no envía nada.",
+    vpsPath: "/home/maru/.openclaw/agents/maru-outbound",
+  },
 ];
 
 export const EVENT_LABEL: Record<string, string> = {
@@ -143,6 +157,20 @@ export const EVENT_LABEL: Record<string, string> = {
   event_creado_slack: "Evento creado por privado",
   event_borrado_slack: "Evento borrado por privado",
   event_restaurado_slack: "Evento restaurado por privado",
+  maru_sourced: "Founder encontrado",
+  maru_discarded: "Founder descartado (no encaja)",
+  maru_duplicate: "Founder ya estaba en Attio o contactado",
+  maru_qualified: "Founder encaja",
+  maru_enriched: "Resumen del founder listo",
+  maru_approval_requested: "Mensaje enviado a Carlos para aprobar",
+  maru_approved: "Mensaje aprobado",
+  maru_rejected: "Mensaje rechazado (se reescribe)",
+  maru_discarded_by_carlos: "Founder descartado por Carlos",
+  maru_linkedin_sent: "Enviado por LinkedIn",
+  maru_reply_received: "El founder ha contestado",
+  maru_call_booked: "Llamada agendada",
+  maru_parked: "Apartado tras 3 fallos",
+  maru_brake: "Freno: LinkedIn ha dado un aviso",
 };
 
 export const EVENT_ICON: Record<string, string> = {
@@ -178,6 +206,20 @@ export const EVENT_ICON: Record<string, string> = {
   event_creado_slack: "➕",
   event_borrado_slack: "🗑️",
   event_restaurado_slack: "↩️",
+  maru_sourced: "🔎",
+  maru_discarded: "🗑️",
+  maru_duplicate: "🔁",
+  maru_qualified: "✅",
+  maru_enriched: "🧠",
+  maru_approval_requested: "📝",
+  maru_approved: "👍",
+  maru_rejected: "✏️",
+  maru_discarded_by_carlos: "🚫",
+  maru_linkedin_sent: "💼",
+  maru_reply_received: "💬",
+  maru_call_booked: "📞",
+  maru_parked: "⚠️",
+  maru_brake: "🛑",
 };
 
 export function eventLabel(eventType: string): string {
@@ -312,6 +354,39 @@ export const AGENT_FLOWS: Record<string, { nodes: FlowNode[]; edges: FlowEdge[] 
     edges: [
       { from: "dm", to: "routed" },
       { from: "dm", to: "error" },
+    ],
+  },
+  "maru-outbound": {
+    nodes: [
+      { id: "sourced", label: "Buscador (Exa)", icon: "🔎", tone: "neutral", eventTypes: ["maru_sourced"], col: 0, row: 1 },
+      { id: "discarded", label: "No encaja", icon: "🗑️", tone: "neutral", eventTypes: ["maru_discarded"], col: 1, row: 0 },
+      { id: "qualified", label: "Filtro: encaja", icon: "✅", tone: "info", eventTypes: ["maru_qualified"], col: 1, row: 1 },
+      { id: "duplicate", label: "Ya en Attio", icon: "🔁", tone: "neutral", eventTypes: ["maru_duplicate"], col: 2, row: 0 },
+      { id: "enriched", label: "Investigador: resumen", icon: "🧠", tone: "info", eventTypes: ["maru_enriched"], col: 2, row: 1 },
+      { id: "approval", label: "Redactor → DM a Carlos", icon: "📝", tone: "progress", eventTypes: ["maru_approval_requested"], col: 3, row: 1 },
+      { id: "rejected", label: "Rechazado → se reescribe", icon: "✏️", tone: "warning", eventTypes: ["maru_rejected"], col: 3, row: 2 },
+      { id: "dropped", label: "Descartado por Carlos", icon: "🚫", tone: "critical", eventTypes: ["maru_discarded_by_carlos"], col: 4, row: 2 },
+      { id: "approved", label: "Aprobado", icon: "👍", tone: "progress", eventTypes: ["maru_approved"], col: 4, row: 1 },
+      { id: "sent", label: "Agente de LinkedIn: enviado", icon: "💼", tone: "progress", eventTypes: ["maru_linkedin_sent"], col: 5, row: 1 },
+      { id: "brake", label: "Freno de LinkedIn", icon: "🛑", tone: "critical", eventTypes: ["maru_brake", "maru_parked"], col: 5, row: 0 },
+      { id: "reply", label: "Contesta → conversación", icon: "💬", tone: "progress", eventTypes: ["maru_reply_received"], col: 6, row: 1 },
+      { id: "call", label: "Llamada agendada", icon: "📞", tone: "success", eventTypes: ["maru_call_booked"], col: 7, row: 1 },
+    ],
+    edges: [
+      { from: "sourced", to: "discarded" },
+      { from: "sourced", to: "qualified" },
+      { from: "qualified", to: "duplicate" },
+      { from: "qualified", to: "enriched" },
+      { from: "enriched", to: "approval" },
+      { from: "approval", to: "rejected" },
+      { from: "rejected", to: "approval" },
+      { from: "rejected", to: "dropped" },
+      { from: "approval", to: "approved" },
+      { from: "approved", to: "sent" },
+      { from: "sent", to: "brake" },
+      { from: "sent", to: "reply" },
+      { from: "reply", to: "approval" },
+      { from: "reply", to: "call" },
     ],
   },
 };
