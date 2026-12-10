@@ -73,7 +73,7 @@ export function OkrDrawer({
       <aside
         role="dialog"
         aria-label={`Detalle ${item.code}`}
-        className="glass fixed inset-y-0 right-0 z-40 flex w-full max-w-[460px] flex-col border-l border-[var(--border)] shadow-[-20px_0_40px_-24px_rgba(17,36,80,0.35)]"
+        className="fixed inset-y-0 right-0 z-40 flex w-full max-w-[460px] flex-col border-l bg-[var(--surface-1)] border-[var(--border)] shadow-[-20px_0_40px_-24px_rgba(17,36,80,0.35)]"
       >
         {/* Cabecera */}
         <div className="flex items-start gap-3 border-b border-[var(--border)] px-5 py-4">
