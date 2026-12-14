@@ -314,7 +314,8 @@ export const getInboundConversations = cache(async (): Promise<InboundConversati
 
   // Eventos anteriores al 2026-12-14: la primera respuesta a un lead reenviado sale en un hilo nuevo y no
   // guardaba lead_message_id, así que nada la ligaba al correo del lead. Respaldo: se une con el último evento
-  // de Attio del mismo founder y empresa en los 3 días anteriores.
+  // de Attio del mismo founder O la misma empresa en los 3 días anteriores (founder o empresa, no ambos:
+  // a veces se escriben distinto, "Akin" / "Akin (COO)"; Carlos 2026-12-14 los quiere unidos).
   const norm = (v: string | null) => (v ?? "").trim().toLowerCase();
   for (let i = 0; i < perEvent.length; i++) {
     const { e, keys } = perEvent[i];
@@ -326,8 +327,8 @@ export const getInboundConversations = cache(async (): Promise<InboundConversati
       if (
         LEAD_MESSAGE_EVENTS.has(p.e.eventType) &&
         p.keys.length > 0 &&
-        norm(p.e.founder) === norm(e.founder) &&
-        norm(p.e.company) === norm(e.company)
+        ((norm(p.e.founder) !== "" && norm(p.e.founder) === norm(e.founder)) ||
+          (norm(p.e.company) !== "" && norm(p.e.company) === norm(e.company)))
       ) {
         const a = find(keys[0]);
         const b = find(p.keys[0]);
