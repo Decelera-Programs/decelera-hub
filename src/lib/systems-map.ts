@@ -9,9 +9,10 @@
  *
  * 2026-12-10 (Carlos): la Maru antigua (`main`) sale del mapa; Maru 2.0 se dibuja tal y como está, con las
  * piezas que faltan marcadas (`pending`: flecha discontinua y "falta").
+ * 2026-12-14 (Carlos): entra Limpieza CRM (crm-cleanup), ya definitiva.
  */
 
-export type MapAgentId = "inbound-follow-up" | "events" | "invoices" | "infra-watch" | "dm-router" | "maru-outbound";
+export type MapAgentId = "inbound-follow-up" | "events" | "invoices" | "infra-watch" | "dm-router" | "maru-outbound" | "crm-cleanup";
 
 export const MAP_AGENTS: { id: MapAgentId; label: string; emoji: string; color: string; what: string }[] = [
   {
@@ -47,7 +48,14 @@ export const MAP_AGENTS: { id: MapAgentId; label: string; emoji: string; color: 
     label: "Maru (privados)",
     emoji: "🛎️",
     color: "#c2410c",
-    what: "Recibe los privados del equipo al bot Maru y se los pasa al agente que toca (eventos o inbound).",
+    what: "Recibe los privados del equipo al bot Maru y se los pasa al agente que toca (eventos, inbound o limpieza del CRM).",
+  },
+  {
+    id: "crm-cleanup",
+    label: "Limpieza CRM",
+    emoji: "🧹",
+    color: "#8a6d1f",
+    what: "Cada lunes, duplicados de Attio a Carlos con botones; también se le puede contestar por escrito (vía Maru). Solo fusiona al confirmar.",
   },
   {
     id: "maru-outbound",
@@ -134,6 +142,11 @@ export const MAP_FLOWS: MapFlow[] = [
   // Maru (privados)
   { id: "r-dm", agent: "dm-router", from: "slack", to: "slack", label: "Reparte los privados entre agentes", when: "al escribirle",
     eventTypes: ["dm_routed", "dm_route_error"] },
+  // Limpieza CRM (crm-cleanup; en el Hub desde 2026-12-14)
+  { id: "c-digest", agent: "crm-cleanup", from: "attio", to: "slack", label: "Duplicados para decidir (DM a Carlos)", when: "lunes 9:15",
+    eventTypes: ["crm_dup_digest_sent", "crm_dm_proposed"] },
+  { id: "c-merge", agent: "crm-cleanup", from: "slack", to: "attio", label: "Fusiona lo que Carlos confirma", when: "al pulsar",
+    eventTypes: ["crm_dup_merged", "crm_dup_rejected", "crm_dup_merge_skipped"] },
   // Facturas
   { id: "f-mail", agent: "invoices", from: "gmail-invoices", to: "carmen", label: "Facturas del correo → Carmen", when: "último día 19:00",
     eventTypes: ["factura_enviada"] },

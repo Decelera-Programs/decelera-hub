@@ -108,9 +108,20 @@ export const KNOWN_AGENTS: { id: string; label: string; emoji: string; descripti
     emoji: "🛎️",
     description:
       "Recibe los mensajes privados que el equipo escribe al bot Maru en Slack, decide a qué agente le tocan " +
-      "(eventos o inbound) y les pasa la petición; la respuesta del agente se devuelve tal cual. No hace el " +
+      "(eventos, inbound o limpieza del CRM) y les pasa la petición; la respuesta del agente se devuelve tal cual. No hace el " +
       "trabajo él mismo (2026-12-02).",
     vpsPath: "/home/maru/.openclaw/agents/dm-router",
+  },
+  {
+    id: "crm-cleanup",
+    label: "Limpieza CRM",
+    emoji: "🧹",
+    description:
+      "Cada lunes busca duplicados en Attio (deals y personas del pipeline) y manda a Carlos un DM con botones " +
+      "Fusionar / No fusionar. Desde 2026-12-14 Carlos también puede contestar por escrito en el hilo (vía Maru): " +
+      "el agente entiende qué quiere fusionar y deja una confirmación; solo se fusiona al pulsar Confirmar, " +
+      "con comprobación en vivo y copia de seguridad.",
+    vpsPath: "/home/maru/.openclaw/agents/crm-cleanup",
   },
   {
     id: "maru-outbound",
@@ -158,6 +169,11 @@ export const EVENT_LABEL: Record<string, string> = {
   event_creado_slack: "Evento creado por privado",
   event_borrado_slack: "Evento borrado por privado",
   event_restaurado_slack: "Evento restaurado por privado",
+  crm_dup_digest_sent: "Resumen de duplicados enviado a Carlos",
+  crm_dm_proposed: "Fusión pedida por escrito: confirmación enviada",
+  crm_dup_merged: "Duplicados fusionados en Attio",
+  crm_dup_rejected: "Grupo descartado (no son duplicados)",
+  crm_dup_merge_skipped: "Fusión no hecha (algo cambió en Attio)",
   maru_sourced: "Founder encontrado",
   maru_discarded: "Founder descartado (no encaja)",
   maru_duplicate: "Founder ya estaba en Attio o contactado",
@@ -207,6 +223,11 @@ export const EVENT_ICON: Record<string, string> = {
   event_creado_slack: "➕",
   event_borrado_slack: "🗑️",
   event_restaurado_slack: "↩️",
+  crm_dup_digest_sent: "🧹",
+  crm_dm_proposed: "📝",
+  crm_dup_merged: "🔗",
+  crm_dup_rejected: "🚫",
+  crm_dup_merge_skipped: "⚠️",
   maru_sourced: "🔎",
   maru_discarded: "🗑️",
   maru_duplicate: "🔁",
@@ -349,12 +370,31 @@ export const AGENT_FLOWS: Record<string, { nodes: FlowNode[]; edges: FlowEdge[] 
   "dm-router": {
     nodes: [
       { id: "dm", label: "Privado al bot Maru", icon: "💬", tone: "neutral", eventTypes: [], col: 0, row: 0 },
-      { id: "routed", label: "Pasado al agente (eventos / inbound)", icon: "🛎️", tone: "success", eventTypes: ["dm_routed"], col: 1, row: 0 },
+      { id: "routed", label: "Pasado al agente (eventos / inbound / CRM)", icon: "🛎️", tone: "success", eventTypes: ["dm_routed"], col: 1, row: 0 },
       { id: "error", label: "No se pudo pasar", icon: "⚠️", tone: "warning", eventTypes: ["dm_route_error"], col: 1, row: 1 },
     ],
     edges: [
       { from: "dm", to: "routed" },
       { from: "dm", to: "error" },
+    ],
+  },
+  "crm-cleanup": {
+    nodes: [
+      { id: "attio", label: "Lunes: lee Attio", icon: "🏢", tone: "neutral", eventTypes: [], col: 0, row: 1 },
+      { id: "digest", label: "DM a Carlos con duplicados", icon: "🧹", tone: "info", eventTypes: ["crm_dup_digest_sent"], col: 1, row: 1 },
+      { id: "text", label: "Carlos contesta por escrito → confirmación", icon: "📝", tone: "progress", eventTypes: ["crm_dm_proposed"], col: 2, row: 0 },
+      { id: "merged", label: "Fusionado en Attio", icon: "🔗", tone: "success", eventTypes: ["crm_dup_merged"], col: 3, row: 0 },
+      { id: "rejected", label: "No son duplicados", icon: "🚫", tone: "neutral", eventTypes: ["crm_dup_rejected"], col: 3, row: 1 },
+      { id: "skipped", label: "No fusionado (cambió algo)", icon: "⚠️", tone: "warning", eventTypes: ["crm_dup_merge_skipped"], col: 3, row: 2 },
+    ],
+    edges: [
+      { from: "attio", to: "digest" },
+      { from: "digest", to: "text" },
+      { from: "digest", to: "merged" },
+      { from: "digest", to: "rejected" },
+      { from: "digest", to: "skipped" },
+      { from: "text", to: "merged" },
+      { from: "text", to: "rejected" },
     ],
   },
   "maru-outbound": {
