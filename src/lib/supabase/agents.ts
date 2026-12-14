@@ -226,3 +226,147 @@ export const getEventsSourceCounts = cache(async (sinceIso: string): Promise<Rec
   }
   return out;
 });
+
+/* ------------------------------------------------------------------------------------------------------------
+ * Conversaciones de inbound (Carlos 2026-12-14): los eventos del agente agrupados por conversación con un
+ * founder. Una conversación puede tener varios hilos de Gmail (un lead reenviado por un compañero llega en un
+ * hilo y la respuesta al founder sale en otro) y varios deals; se unen todos los eventos que compartan hilo,
+ * mensaje o deal. En Gmail el id del primer mensaje de un hilo es el id del hilo, así que el message_id de los
+ * eventos de Attio (el correo del lead) también cuenta como hilo: eso liga los eventos antiguos, que no
+ * guardaban thread_id.
+ * ---------------------------------------------------------------------------------------------------------- */
+
+export type InboundConversation = {
+  key: string;
+  founder: string | null;
+  company: string | null;
+  region: string | null;
+  threadIds: string[];
+  dealUrls: string[];
+  lastAt: string;
+  firstAt: string;
+  events: AgentEvent[];
+};
+
+const CONVERSATION_WINDOW_DAYS = 180;
+const LEAD_MESSAGE_EVENTS = new Set([
+  "attio_deal_created",
+  "attio_deal_merged",
+  "attio_needs_review",
+  "first_reply_queued",
+  "lead_held_back",
+]);
+
+function eventKeys(e: AgentEvent): { keys: string[]; threads: string[] } {
+  const keys: string[] = [];
+  const threads: string[] = [];
+  if (e.threadId && e.threadId !== "NEW") {
+    keys.push(`t:${e.threadId}`);
+    threads.push(e.threadId);
+  }
+  if (e.messageId) {
+    keys.push(`m:${e.messageId}`);
+    if (LEAD_MESSAGE_EVENTS.has(e.eventType)) {
+      keys.push(`t:${e.messageId}`);
+      threads.push(e.messageId);
+    }
+  }
+  const lead = e.detail?.lead_message_id;
+  if (typeof lead === "string" && lead) keys.push(`m:${lead}`, `t:${lead}`);
+  const deal = e.detail?.deal_id;
+  if (typeof deal === "string" && deal) keys.push(`d:${deal}`);
+  return { keys, threads };
+}
+
+export const getInboundConversations = cache(async (): Promise<InboundConversation[]> => {
+  const { data, error } = await hubDb
+    .from("agent_audit_events")
+    .select("*")
+    .eq("agent_id", "inbound-follow-up")
+    .gte("created_at", new Date(Date.now() - CONVERSATION_WINDOW_DAYS * 86400_000).toISOString())
+    .order("created_at", { ascending: true })
+    .limit(5000);
+  if (error) throw new Error(`getInboundConversations: ${error.message}`);
+  const events = ((data ?? []) as EventRow[]).map(rowToEvent);
+
+  // Unión de conjuntos sobre las claves de cada evento.
+  const parent = new Map<string, string>();
+  const find = (k: string): string => {
+    let r = k;
+    while (parent.get(r) !== r) r = parent.get(r)!;
+    let c = k;
+    while (parent.get(c) !== r) {
+      const n = parent.get(c)!;
+      parent.set(c, r);
+      c = n;
+    }
+    return r;
+  };
+  const perEvent = events.map((e) => ({ e, ...eventKeys(e) }));
+  for (const { keys } of perEvent) {
+    for (const k of keys) if (!parent.has(k)) parent.set(k, k);
+    for (let i = 1; i < keys.length; i++) {
+      const a = find(keys[0]);
+      const b = find(keys[i]);
+      if (a !== b) parent.set(b, a);
+    }
+  }
+
+  // Eventos anteriores al 2026-12-14: la primera respuesta a un lead reenviado sale en un hilo nuevo y no
+  // guardaba lead_message_id, así que nada la ligaba al correo del lead. Respaldo: se une con el último evento
+  // de Attio del mismo founder y empresa en los 3 días anteriores.
+  const norm = (v: string | null) => (v ?? "").trim().toLowerCase();
+  for (let i = 0; i < perEvent.length; i++) {
+    const { e, keys } = perEvent[i];
+    if (e.eventType !== "first_reply_sent" || e.detail?.lead_message_id || !e.founder || keys.length === 0) continue;
+    const limit = new Date(e.createdAt).getTime() - 3 * 86400_000;
+    for (let j = i - 1; j >= 0; j--) {
+      const p = perEvent[j];
+      if (new Date(p.e.createdAt).getTime() < limit) break;
+      if (
+        LEAD_MESSAGE_EVENTS.has(p.e.eventType) &&
+        p.keys.length > 0 &&
+        norm(p.e.founder) === norm(e.founder) &&
+        norm(p.e.company) === norm(e.company)
+      ) {
+        const a = find(keys[0]);
+        const b = find(p.keys[0]);
+        if (a !== b) parent.set(b, a);
+        break;
+      }
+    }
+  }
+
+  const groups = new Map<string, { events: AgentEvent[]; threads: Set<string> }>();
+  for (const { e, keys, threads } of perEvent) {
+    if (keys.length === 0) continue; // watchdog, borradores sin hilo: siguen en "Actividad reciente"
+    const root = find(keys[0]);
+    const g = groups.get(root) ?? { events: [], threads: new Set<string>() };
+    g.events.push(e);
+    threads.forEach((t) => g.threads.add(t));
+    groups.set(root, g);
+  }
+
+  const out: InboundConversation[] = [];
+  for (const g of groups.values()) {
+    if (g.threads.size === 0) continue;
+    const pick = (f: "founder" | "company" | "region") =>
+      [...g.events].reverse().find((e) => e[f])?.[f] ?? null;
+    const dealUrls = [
+      ...new Set(g.events.map((e) => e.detail?.web_url).filter((u): u is string => typeof u === "string" && !!u)),
+    ];
+    const threadIds = [...g.threads].sort();
+    out.push({
+      key: threadIds[0],
+      founder: pick("founder"),
+      company: pick("company"),
+      region: pick("region"),
+      threadIds,
+      dealUrls,
+      firstAt: g.events[0].createdAt,
+      lastAt: g.events[g.events.length - 1].createdAt,
+      events: g.events,
+    });
+  }
+  return out.sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+});

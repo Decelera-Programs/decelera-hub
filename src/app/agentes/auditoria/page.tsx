@@ -8,7 +8,7 @@ import { FlowDiagram } from "@/components/agents/FlowDiagram";
 import { MetricsRow } from "@/components/agents/MetricsRow";
 import { PendingApprovalsPanel } from "@/components/agents/PendingApprovalsPanel";
 import { PageSwitcher } from "@/components/PageSwitcher";
-import { daysAgoIso, KNOWN_AGENTS } from "@/lib/agents";
+import { AUDITED_AGENTS, daysAgoIso } from "@/lib/agents";
 import { requireMember } from "@/lib/hub";
 import { getAgentSummaries, getEventCountsSince, getPendingApprovals, getRecentEvents } from "@/lib/supabase/agents";
 
@@ -21,18 +21,18 @@ export const dynamic = "force-dynamic";
 export default async function AgentesPage({ searchParams }: { searchParams: Promise<{ agente?: string }> }) {
   const member = await requireMember();
   const { agente } = await searchParams;
-  const selectedId = KNOWN_AGENTS.find((a) => a.id === agente)?.id ?? KNOWN_AGENTS[0].id;
-  const selected = KNOWN_AGENTS.find((a) => a.id === selectedId)!;
+  const selectedId = AUDITED_AGENTS.find((a) => a.id === agente)?.id ?? AUDITED_AGENTS[0].id;
+  const selected = AUDITED_AGENTS.find((a) => a.id === selectedId)!;
   const sevenDaysAgo = daysAgoIso(7);
 
   const [summaries, events, pendingLists, countsEntries] = await Promise.all([
-    getAgentSummaries(),
+    getAgentSummaries().then((all) => all.filter((s) => AUDITED_AGENTS.some((a) => a.id === s.agentId))),
     getRecentEvents(selectedId),
-    Promise.all(KNOWN_AGENTS.map((a) => getPendingApprovals(a.id))),
-    Promise.all(KNOWN_AGENTS.map(async (a) => [a.id, await getEventCountsSince(a.id, sevenDaysAgo)] as const)),
+    Promise.all(AUDITED_AGENTS.map((a) => getPendingApprovals(a.id))),
+    Promise.all(AUDITED_AGENTS.map(async (a) => [a.id, await getEventCountsSince(a.id, sevenDaysAgo)] as const)),
   ]);
 
-  const pendingApprovals = pendingLists[KNOWN_AGENTS.findIndex((a) => a.id === selectedId)] ?? [];
+  const pendingApprovals = pendingLists[AUDITED_AGENTS.findIndex((a) => a.id === selectedId)] ?? [];
   const countsByAgent = Object.fromEntries(countsEntries);
 
   const user = {
@@ -80,9 +80,9 @@ export default async function AgentesPage({ searchParams }: { searchParams: Prom
           <AgentTabs active="auditoria" />
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {summaries.map((s) => {
-            const meta = KNOWN_AGENTS.find((a) => a.id === s.agentId);
+            const meta = AUDITED_AGENTS.find((a) => a.id === s.agentId);
             return (
               <Link
                 key={s.agentId}
@@ -107,6 +107,21 @@ export default async function AgentesPage({ searchParams }: { searchParams: Prom
             );
           })}
         </div>
+
+        {selectedId === "inbound-follow-up" && (
+          <Link
+            href="/agentes/auditoria/conversaciones"
+            className="card flex items-center justify-between gap-3 p-5 transition-colors hover:border-[var(--brand-sea)]"
+          >
+            <div>
+              <h3 className="text-base font-semibold text-[var(--text-primary)]">Conversaciones con founders</h3>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Cada hilo con sus correos y lo que hizo el agente: respuestas, aprobaciones y cambios en Attio.
+              </p>
+            </div>
+            <span className="shrink-0 text-sm font-semibold text-[var(--brand-sea)]">Abrir →</span>
+          </Link>
+        )}
 
         {pendingApprovals.length > 0 && <PendingApprovalsPanel items={pendingApprovals} />}
 
