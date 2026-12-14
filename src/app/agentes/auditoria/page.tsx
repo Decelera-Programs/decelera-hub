@@ -1,39 +1,112 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AccountMenu } from "@/components/AccountMenu";
-import { ActivityFeed } from "@/components/agents/ActivityFeed";
-import { AgentPulseCard } from "@/components/agents/AgentPulseCard";
 import { AgentTabs } from "@/components/agents/AgentTabs";
-import { FlowDiagram } from "@/components/agents/FlowDiagram";
-import { MetricsRow } from "@/components/agents/MetricsRow";
-import { PendingApprovalsPanel } from "@/components/agents/PendingApprovalsPanel";
 import { PageSwitcher } from "@/components/PageSwitcher";
-import { AUDITED_AGENTS, daysAgoIso } from "@/lib/agents";
+import type { AgentEvent } from "@/lib/agents";
+import { eventIcon, eventLabel } from "@/lib/agents";
+import { getThread, gmailConfigured, type MailMessage } from "@/lib/gmail";
 import { requireMember } from "@/lib/hub";
-import { getAgentSummaries, getEventCountsSince, getPendingApprovals, getRecentEvents } from "@/lib/supabase/agents";
+import { getInboundConversations, type InboundConversation } from "@/lib/supabase/agents";
+
+/**
+ * Auditoría = conversaciones de inbound (Carlos 2026-12-14). La auditoría anterior (tarjetas de agentes, métricas,
+ * diagrama y lista de eventos) se quitó: los registros se consultan en Supabase (hub.agent_audit_*), que los
+ * agentes siguen escribiendo. Aquí: lista de conversaciones con founders y, al abrir
+ * una, sus correos (leídos de Gmail en el momento, no se guardan) intercalados con lo que hizo el agente
+ * (respuestas, aprobaciones, cambios en Attio). Abierta a todo el equipo: es para que el equipo la use.
+ */
 
 export const metadata: Metadata = {
-  title: "Auditoría de agentes | Decelera Brain",
+  title: "Conversaciones de inbound | Decelera Brain",
 };
 
 export const dynamic = "force-dynamic";
 
-export default async function AgentesPage({ searchParams }: { searchParams: Promise<{ agente?: string }> }) {
+const DATE_FMT = new Intl.DateTimeFormat("es-ES", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Madrid",
+});
+const DAY_FMT = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short", timeZone: "Europe/Madrid" });
+
+function who(c: InboundConversation): string {
+  return c.founder || c.company || "Sin nombre";
+}
+
+function matches(c: InboundConversation, q: string): boolean {
+  const s = q.toLowerCase();
+  return [c.founder, c.company].some((v) => v?.toLowerCase().includes(s));
+}
+
+function str(v: unknown): string | null {
+  return typeof v === "string" && v.trim() ? v : null;
+}
+
+/** Qué hizo el agente, en una o varias líneas legibles, a partir del `detail` del evento. */
+function eventDetailLines(e: AgentEvent): string[] {
+  const d = e.detail ?? {};
+  const lines: string[] = [];
+  if (Array.isArray(d.changes)) {
+    for (const ch of d.changes as { field?: string; from?: string | null; to?: string }[]) {
+      lines.push(ch.from ? `${ch.field}: ${ch.from} → ${ch.to}` : `${ch.field}: ${ch.to}`);
+    }
+  } else if (d.written && typeof d.written === "object") {
+    // Eventos anteriores al 2026-12-14: solo guardaban qué campos se escribieron.
+    for (const [k, v] of Object.entries(d.written as Record<string, unknown>)) {
+      lines.push(`${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`);
+    }
+  }
+  if (Array.isArray(d.conflicts)) {
+    for (const c of d.conflicts as string[]) lines.push(`No cambiado: ${c}`);
+  }
+  if (str(d.from) && str(d.to)) lines.push(`${d.from} → ${d.to}`);
+  if (str(d.reason)) lines.push(String(d.reason));
+  if (str(d.note)) lines.push(String(d.note));
+  if (str(d.requested_by)) lines.push(`Pedido por ${d.requested_by}`);
+  if (d.edited === true) lines.push("Editado antes de aprobar");
+  if (str(d.cc)) lines.push(`CC: ${d.cc}`);
+  if (Array.isArray(d.attachments) && d.attachments.length) lines.push(`Adjuntos: ${(d.attachments as string[]).join(", ")}`);
+  return lines;
+}
+
+type TimelineItem = { at: string; kind: "mail"; mail: MailMessage } | { at: string; kind: "event"; event: AgentEvent };
+
+export default async function ConversacionesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ hilo?: string; q?: string }>;
+}) {
   const member = await requireMember();
-  const { agente } = await searchParams;
-  const selectedId = AUDITED_AGENTS.find((a) => a.id === agente)?.id ?? AUDITED_AGENTS[0].id;
-  const selected = AUDITED_AGENTS.find((a) => a.id === selectedId)!;
-  const sevenDaysAgo = daysAgoIso(7);
+  const { hilo, q } = await searchParams;
+  const all = await getInboundConversations();
+  const list = q ? all.filter((c) => matches(c, q)) : all;
+  const selected = hilo ? all.find((c) => c.threadIds.includes(hilo)) ?? null : null;
 
-  const [summaries, events, pendingLists, countsEntries] = await Promise.all([
-    getAgentSummaries().then((all) => all.filter((s) => AUDITED_AGENTS.some((a) => a.id === s.agentId))),
-    getRecentEvents(selectedId),
-    Promise.all(AUDITED_AGENTS.map((a) => getPendingApprovals(a.id))),
-    Promise.all(AUDITED_AGENTS.map(async (a) => [a.id, await getEventCountsSince(a.id, sevenDaysAgo)] as const)),
-  ]);
-
-  const pendingApprovals = pendingLists[AUDITED_AGENTS.findIndex((a) => a.id === selectedId)] ?? [];
-  const countsByAgent = Object.fromEntries(countsEntries);
+  let timeline: TimelineItem[] = [];
+  let mailNote: string | null = null;
+  if (selected) {
+    if (!gmailConfigured()) {
+      mailNote = "Falta conectar el Gmail de maru@ (solo lectura): de momento solo se ven las acciones del agente.";
+    } else {
+      const threads = await Promise.all(selected.threadIds.map((t) => getThread(t)));
+      const failed = threads.filter((t) => "error" in t && t.error !== "not_found");
+      if (failed.length) mailNote = "No se han podido leer algunos correos de Gmail. Prueba a recargar en un rato.";
+      const seen = new Set<string>();
+      for (const t of threads) {
+        if (!("messages" in t)) continue;
+        for (const m of t.messages) {
+          if (seen.has(m.id)) continue;
+          seen.add(m.id);
+          timeline.push({ at: m.date, kind: "mail", mail: m });
+        }
+      }
+    }
+    timeline.push(...selected.events.map((e) => ({ at: e.createdAt, kind: "event" as const, event: e })));
+    timeline = timeline.sort((a, b) => a.at.localeCompare(b.at));
+  }
 
   const user = {
     name: member.full_name,
@@ -42,6 +115,8 @@ export default async function AgentesPage({ searchParams }: { searchParams: Prom
     isAdmin: member.role === "admin",
     teams: member.teams,
   };
+
+  const qs = (h: string) => `/agentes/auditoria?hilo=${encodeURIComponent(h)}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
 
   return (
     <div className="ambient flex h-dvh flex-col overflow-hidden">
@@ -57,79 +132,152 @@ export default async function AgentesPage({ searchParams }: { searchParams: Prom
             <PageSwitcher />
           </div>
         </div>
-
-        {/* Navegación en su propia columna de grid — ver proyectos/page.tsx por el mismo arreglo y
-            por qué (2026-11-03, operator: "el cartelito que dice agentes se oculta"). */}
         <div className="hidden sm:flex sm:justify-self-center">
           <PageSwitcher />
         </div>
-
         <div className="justify-self-end">
           <AccountMenu user={user} />
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-[1180px] min-w-0 flex-1 flex-col gap-6 overflow-y-auto [&>*]:shrink-0 px-4 py-6 sm:px-6 lg:px-10">
-        <div className="aurora-light hub-reveal flex flex-wrap items-end justify-between gap-4 rounded-[20px] px-5 py-3 sm:px-6">
+      <div className="mx-auto flex w-full max-w-[1180px] min-w-0 flex-1 flex-col gap-4 overflow-hidden px-4 py-6 sm:px-6 lg:px-10">
+        <div className="aurora-light hub-reveal flex shrink-0 flex-wrap items-end justify-between gap-4 rounded-[20px] px-5 py-3 sm:px-6">
           <div>
-            <h1 className="page-title text-2xl tracking-tight text-[var(--text-primary)] sm:text-3xl">Agentes</h1>
+            <h1 className="page-title text-2xl tracking-tight text-[var(--text-primary)] sm:text-3xl">Conversaciones de inbound</h1>
             <p className="max-w-xl text-xs text-[var(--text-secondary)]">
-              Qué están haciendo los agentes automáticos de Decelera, en vivo.
+              Los correos con cada founder y lo que hizo el agente de inbound, en orden. Últimos 6 meses.
             </p>
           </div>
           <AgentTabs active="auditoria" />
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {summaries.map((s) => {
-            const meta = AUDITED_AGENTS.find((a) => a.id === s.agentId);
-            return (
-              <Link
-                key={s.agentId}
-                href={`/agentes/auditoria?agente=${s.agentId}`}
-                scroll={false}
-                aria-current={s.agentId === selectedId ? "true" : undefined}
-                className="block rounded-[20px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-water)]"
-              >
-              <AgentPulseCard
-                selected={s.agentId === selectedId}
-                emoji={meta?.emoji ?? "🤖"}
-                label={s.label}
-                description={meta?.description ?? ""}
-                vpsPath={meta?.vpsPath ?? ""}
-                health={s.health}
-                lastRunAt={s.lastRunAt}
-                lastRunStatus={s.lastRunStatus}
-                runsToday={s.runsToday}
-                eventsToday={s.eventsToday}
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 md:grid-cols-[320px_1fr]">
+          {/* Lista */}
+          <div className={`card min-h-0 flex-col overflow-hidden ${selected ? "hidden md:flex" : "flex"}`}>
+            <form className="border-b border-[var(--border)] p-3" action="/agentes/auditoria">
+              <input
+                name="q"
+                defaultValue={q ?? ""}
+                placeholder="Buscar founder o empresa"
+                className="w-full rounded-full border border-[var(--border)] bg-transparent px-3 py-1.5 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--brand-sea)]"
               />
-              </Link>
-            );
-          })}
-        </div>
+            </form>
+            <ul className="min-h-0 flex-1 divide-y divide-[var(--border)] overflow-y-auto">
+              {list.length === 0 && (
+                <li className="p-6 text-center text-sm text-[var(--text-muted)]">No hay conversaciones.</li>
+              )}
+              {list.map((c) => {
+                const on = selected?.key === c.key;
+                return (
+                  <li key={c.key}>
+                    <Link
+                      href={qs(c.key)}
+                      scroll={false}
+                      aria-current={on ? "true" : undefined}
+                      className="block px-4 py-3 transition-colors hover:bg-[var(--pill-neutral-bg)]"
+                      style={on ? { background: "var(--pill-neutral-bg)" } : undefined}
+                    >
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="truncate text-sm font-semibold text-[var(--text-primary)]">{who(c)}</span>
+                        <span className="shrink-0 text-[11px] text-[var(--text-muted)]">{DAY_FMT.format(new Date(c.lastAt))}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                        {c.founder && c.company && <span className="truncate">{c.company}</span>}
+                        {c.region && (
+                          <span className="rounded-full bg-[var(--pill-neutral-bg)] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[var(--text-muted)]">
+                            {c.region}
+                          </span>
+                        )}
+                      </div>
+                      <p className="truncate text-xs text-[var(--text-muted)]">
+                        {eventLabel(c.events[c.events.length - 1].eventType)}
+                      </p>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
 
-        {selectedId === "inbound-follow-up" && (
-          <Link
-            href="/agentes/auditoria/conversaciones"
-            className="card flex items-center justify-between gap-3 p-5 transition-colors hover:border-[var(--brand-sea)]"
-          >
-            <div>
-              <h3 className="text-base font-semibold text-[var(--text-primary)]">Conversaciones con founders</h3>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Cada hilo con sus correos y lo que hizo el agente: respuestas, aprobaciones y cambios en Attio.
+          {/* Detalle */}
+          <div className={`card min-h-0 flex-col overflow-hidden ${selected ? "flex" : "hidden md:flex"}`}>
+            {!selected ? (
+              <p className="m-auto p-6 text-center text-sm text-[var(--text-muted)]">
+                {hilo ? "No encuentro esa conversación." : "Elige una conversación de la lista."}
               </p>
-            </div>
-            <span className="shrink-0 text-sm font-semibold text-[var(--brand-sea)]">Abrir →</span>
-          </Link>
-        )}
-
-        {pendingApprovals.length > 0 && <PendingApprovalsPanel items={pendingApprovals} />}
-
-        <MetricsRow agentId={selectedId} counts={countsByAgent[selectedId] ?? {}} />
-
-        <FlowDiagram key={selectedId} agentId={selectedId} label={selected.label} counts={countsByAgent[selectedId] ?? {}} />
-
-        <ActivityFeed events={events} label={selected.label} />
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-3">
+                  <div className="min-w-0">
+                    <Link href="/agentes/auditoria" className="text-xs text-[var(--brand-sea)] hover:underline md:hidden">
+                      ← Todas
+                    </Link>
+                    <h2 className="truncate text-base font-semibold text-[var(--text-primary)]">
+                      {who(selected)}
+                      {selected.founder && selected.company && (
+                        <span className="font-normal text-[var(--text-secondary)]"> · {selected.company}</span>
+                      )}
+                    </h2>
+                  </div>
+                  <div className="flex gap-3">
+                    {selected.dealUrls.map((u, i) => (
+                      <a key={u} href={u} target="_blank" rel="noreferrer" className="text-xs font-semibold text-[var(--brand-sea)] hover:underline">
+                        Ver en Attio{selected.dealUrls.length > 1 ? ` (${i + 1})` : ""} →
+                      </a>
+                    ))}
+                  </div>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+                  {mailNote && (
+                    <p className="mb-3 rounded-lg bg-[var(--pill-neutral-bg)] px-3 py-2 text-xs text-[var(--text-secondary)]">{mailNote}</p>
+                  )}
+                  <ol className="flex flex-col gap-3">
+                    {timeline.map((it) =>
+                      it.kind === "mail" ? (
+                        <li
+                          key={`m-${it.mail.id}`}
+                          className={`max-w-[92%] rounded-2xl border border-[var(--border)] px-4 py-3 ${it.mail.fromUs ? "self-end" : "self-start"}`}
+                          style={{
+                            background: it.mail.fromUs
+                              ? "color-mix(in srgb, var(--brand-sea) 10%, transparent)"
+                              : "var(--pill-neutral-bg)",
+                          }}
+                        >
+                          <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-[var(--text-muted)]">
+                            <span className="truncate font-semibold text-[var(--text-secondary)]">{it.mail.from}</span>
+                            <span>{DATE_FMT.format(new Date(it.mail.date))}</span>
+                          </div>
+                          <p className="mb-1 truncate text-[11px] text-[var(--text-muted)]">
+                            Para: {it.mail.to}
+                            {it.mail.cc ? ` · CC: ${it.mail.cc}` : ""}
+                          </p>
+                          <p className="mb-2 text-sm font-medium text-[var(--text-primary)]">{it.mail.subject}</p>
+                          <p className="whitespace-pre-wrap break-words text-sm text-[var(--text-primary)]">{it.mail.body || "(sin texto)"}</p>
+                          {it.mail.attachments.length > 0 && (
+                            <p className="mt-2 text-xs text-[var(--text-muted)]">Adjuntos: {it.mail.attachments.join(", ")}</p>
+                          )}
+                        </li>
+                      ) : (
+                        <li key={`e-${it.event.id}`} className="flex items-start gap-2 self-center text-xs text-[var(--text-secondary)]">
+                          <span aria-hidden>{eventIcon(it.event.eventType)}</span>
+                          <div className="min-w-0">
+                            <p>
+                              <span className="font-semibold text-[var(--text-primary)]">{eventLabel(it.event.eventType)}</span>
+                              <span className="text-[var(--text-muted)]"> · {DATE_FMT.format(new Date(it.event.createdAt))}</span>
+                            </p>
+                            {eventDetailLines(it.event).map((l, i) => (
+                              <p key={i} className="break-words">{l}</p>
+                            ))}
+                          </div>
+                        </li>
+                      ),
+                    )}
+                  </ol>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

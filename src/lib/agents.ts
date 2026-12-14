@@ -60,7 +60,7 @@ export type PendingApproval = {
 
 /** Agentes que escriben a esta auditoría, por ahora solo uno — cualquier otro (milu, main, el de
  * LinkedIn outreach) puede sumarse más adelante sin cambiar el modelo, solo añadiendo su entrada aquí.
- * `description`/`vpsPath` alimentan el hover de AgentPulseCard (2026-11-03, operator request). */
+ * `description`/`vpsPath`: ficha del agente (las tarjetas de la auditoría se quitaron el 2026-12-14). */
 export const KNOWN_AGENTS: { id: string; label: string; emoji: string; description: string; vpsPath: string }[] = [
   {
     id: "inbound-follow-up",
@@ -136,11 +136,6 @@ export const KNOWN_AGENTS: { id: string; label: string; emoji: string; descripti
   },
 ];
 
-/** Agentes que salen en la pestaña Auditoría (Carlos 2026-12-14): solo los que la necesitan. Los demás siguen
- * escribiendo en hub.agent_audit_* (y el Brain y el /mapa los siguen usando); solo no se muestran ahí.
- * Para volver a enseñar uno, añádelo aquí. */
-export const AUDITED_AGENT_IDS = ["inbound-follow-up", "events"] as const;
-export const AUDITED_AGENTS = KNOWN_AGENTS.filter((a) => (AUDITED_AGENT_IDS as readonly string[]).includes(a.id));
 
 export const EVENT_LABEL: Record<string, string> = {
   attio_deal_created: "Lead nuevo registrado en Attio",

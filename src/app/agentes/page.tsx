@@ -18,7 +18,7 @@ export default async function AgentesPage({ searchParams }: { searchParams: Prom
   const member = await requireMember();
   // Enlaces antiguos a /agentes?agente=… apuntaban a la auditoría.
   const { agente } = await searchParams;
-  if (agente) redirect(`/agentes/auditoria?agente=${encodeURIComponent(agente)}`);
+  if (agente) redirect("/agentes/auditoria");
   const since = daysAgoIso(7);
   // Solo los agentes que registran su actividad en el Brain; Maru (main) sale sin cifras.
   const [inbound, events, sources] = await Promise.all([
