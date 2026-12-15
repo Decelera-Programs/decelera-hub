@@ -1,10 +1,23 @@
 "use client";
 
-import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import {
+  Fragment,
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createCalendarTask, scheduleTask, setRsvp } from "@/app/calendario/actions";
+import {
+  createCalendarTask,
+  scheduleTask,
+  setRsvp,
+} from "@/app/calendario/actions";
 import { toggleTask } from "@/app/proyectos/actions";
 import { ConnectCalendar } from "@/components/ConnectCalendar";
 import { CreateTaskDialog, type NewTask } from "./calendar-work";
@@ -45,7 +58,6 @@ import {
  * Un evento al que vas se pinta relleno (como un evento aceptado en Google); el resto, en tono suave.
  */
 
-
 const HOUR_PX = 48;
 const ACCENT = "var(--brand-sea)";
 
@@ -53,8 +65,9 @@ function isGoing(ev: CalendarEvent, me: string) {
   return ev.going.some((p) => p.email.toLowerCase() === me.toLowerCase());
 }
 
-/** Reuniones del Google Calendar de cada uno (2026-12-15): gris pizarra, para no confundirlas con los eventos. */
-const MEETING = "#64748b";
+/** Reuniones del Google Calendar de cada uno (2026-12-15): violeta, bien distinto del azul de los eventos del
+ * equipo, el sol de las iniciativas y el agua de los proyectos (Carlos: "colores diferentes"). */
+const MEETING = "#8b5cf6";
 /** Color por tipo: eventos en el acento de siempre, iniciativas en sol, proyectos en agua, reuniones en gris. */
 function accentOf(ev: CalendarEvent): string {
   return ev.kind === "task"
@@ -67,7 +80,11 @@ function accentOf(ev: CalendarEvent): string {
 }
 /** Título con un símbolo que distingue iniciativas (☐ / ✓) y proyectos (▬) de los eventos. */
 function titleOf(ev: CalendarEvent): string {
-  return ev.kind === "task" ? `${ev.done ? "✓" : "☐"} ${ev.title}` : ev.kind === "project" ? `▬ ${ev.title}` : ev.title;
+  return ev.kind === "task"
+    ? `${ev.done ? "✓" : "☐"} ${ev.title}`
+    : ev.kind === "project"
+      ? `▬ ${ev.title}`
+      : ev.title;
 }
 
 // --- Planificar: arrastrar, crear y redimensionar iniciativas ---
@@ -92,7 +109,11 @@ function dragProps(cal: CalActions | null, ev: CalendarEvent) {
   };
 }
 
-function dropProps(cal: CalActions | null, day: DayKey, minutesAt?: (e: React.DragEvent<HTMLElement>) => number) {
+function dropProps(
+  cal: CalActions | null,
+  day: DayKey,
+  minutesAt?: (e: React.DragEvent<HTMLElement>) => number,
+) {
   if (!cal) return {};
   return {
     onDragOver: (e: React.DragEvent<HTMLElement>) => {
@@ -116,21 +137,32 @@ function slotMinutes(clientY: number, el: HTMLElement, step: number): number {
   return Math.max(0, Math.min(24 * 60 - step, Math.floor(raw / step) * step));
 }
 
-function chipStyle(going: boolean, past: boolean, accent: string = ACCENT): React.CSSProperties {
+function chipStyle(
+  going: boolean,
+  past: boolean,
+  accent: string = ACCENT,
+): React.CSSProperties {
   return {
-    background: going ? accent : `color-mix(in srgb, ${accent} 13%, var(--surface-1))`,
+    background: going
+      ? accent
+      : `color-mix(in srgb, ${accent} 13%, var(--surface-1))`,
     color: going ? "#fff" : "var(--text-primary)",
     opacity: past ? 0.55 : 1,
   };
 }
 
 /** El evento con `me` movido a la lista que toca según su respuesta (actualización optimista). */
-function withAnswer(ev: CalendarEvent, me: CalendarPerson, response: "voy" | "no_voy"): CalendarEvent {
+function withAnswer(
+  ev: CalendarEvent,
+  me: CalendarPerson,
+  response: "voy" | "no_voy",
+): CalendarEvent {
   const notMe = (l: CalendarPerson[]) => l.filter((p) => p.id !== me.id);
   return {
     ...ev,
     going: response === "voy" ? [...notMe(ev.going), me] : notMe(ev.going),
-    notGoing: response === "no_voy" ? [...notMe(ev.notGoing), me] : notMe(ev.notGoing),
+    notGoing:
+      response === "no_voy" ? [...notMe(ev.notGoing), me] : notMe(ev.notGoing),
     suggested: notMe(ev.suggested),
   };
 }
@@ -180,7 +212,12 @@ export function CalendarView({
   const [saving, startSaving] = useTransition();
   // Filtro: por defecto solo lo mío (iniciativas y proyectos); los eventos del equipo salen siempre.
   const [scope, setScope] = useState<"mine" | "all">("mine");
-  const [shown, setShown] = useState({ event: true, task: true, project: true, meeting: true });
+  const [shown, setShown] = useState({
+    event: true,
+    task: true,
+    project: true,
+    meeting: true,
+  });
   const [showDone, setShowDone] = useState(false);
   const events = useMemo(
     () =>
@@ -203,7 +240,9 @@ export function CalendarView({
   function answer(ev: CalendarEvent, response: "voy" | "no_voy") {
     const before = local;
     setRsvpError(null);
-    setLocal((l) => l.map((e) => (e.id === ev.id ? withAnswer(e, me, response) : e)));
+    setLocal((l) =>
+      l.map((e) => (e.id === ev.id ? withAnswer(e, me, response) : e)),
+    );
     startSaving(async () => {
       try {
         await setRsvp(ev.id, response);
@@ -225,18 +264,27 @@ export function CalendarView({
       }
     }
     for (const list of m.values()) {
-      list.sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.startsAt.localeCompare(b.startsAt));
+      list.sort(
+        (a, b) =>
+          Number(b.allDay) - Number(a.allDay) ||
+          a.startsAt.localeCompare(b.startsAt),
+      );
     }
     return m;
   }, [events]);
 
   // Escritura optimista de la planificación: se aplica en local y, si falla, se deshace y se resincroniza.
-  function persist(write: () => Promise<unknown>, before: { l: CalendarEvent[]; u: UnscheduledTask[] }) {
+  function persist(
+    write: () => Promise<unknown>,
+    before: { l: CalendarEvent[]; u: UnscheduledTask[] },
+  ) {
     setPlanError(null);
     write().catch((err) => {
       setLocal(before.l);
       setUnsched(before.u);
-      setPlanError(err instanceof Error ? err.message : "No se pudo guardar el cambio");
+      setPlanError(
+        err instanceof Error ? err.message : "No se pudo guardar el cambio",
+      );
       router.refresh();
     });
   }
@@ -285,7 +333,12 @@ export function CalendarView({
       ]);
     }
     persist(
-      () => scheduleTask(taskId(id), { date: t.day, startsAt: minutes == null ? null : fields.startsAt, durationMin: minutes == null ? null : dur }),
+      () =>
+        scheduleTask(taskId(id), {
+          date: t.day,
+          startsAt: minutes == null ? null : fields.startsAt,
+          durationMin: minutes == null ? null : dur,
+        }),
       before,
     );
   }
@@ -296,17 +349,44 @@ export function CalendarView({
     if (!cur) return;
     const before = { l: local, u: unsched };
     setLocal((l) => l.filter((e) => e.id !== id));
-    setUnsched((u) => [...u, { id, title: cur.title, projectId: cur.projectId ?? null, projectTitle: cur.projectTitle ?? null }]);
+    setUnsched((u) => [
+      ...u,
+      {
+        id,
+        title: cur.title,
+        projectId: cur.projectId ?? null,
+        projectTitle: cur.projectTitle ?? null,
+      },
+    ]);
     setOpenId(null);
-    persist(() => scheduleTask(taskId(id), { date: null, startsAt: null, durationMin: null }), before);
+    persist(
+      () =>
+        scheduleTask(taskId(id), {
+          date: null,
+          startsAt: null,
+          durationMin: null,
+        }),
+      before,
+    );
   }
 
   function resizeTask(ev: CalendarEvent, durationMin: number, commit: boolean) {
     const dur = Math.min(24 * 60, Math.max(15, durationMin));
     const before = { l: local, u: unsched };
-    const endsAt = new Date(new Date(ev.startsAt).getTime() + dur * 60_000).toISOString();
+    const endsAt = new Date(
+      new Date(ev.startsAt).getTime() + dur * 60_000,
+    ).toISOString();
     setLocal((l) => l.map((e) => (e.id === ev.id ? { ...e, endsAt } : e)));
-    if (commit) persist(() => scheduleTask(taskId(ev.id), { date: null, startsAt: ev.startsAt, durationMin: dur }), before);
+    if (commit)
+      persist(
+        () =>
+          scheduleTask(taskId(ev.id), {
+            date: null,
+            startsAt: ev.startsAt,
+            durationMin: dur,
+          }),
+        before,
+      );
   }
 
   function toggleDone(ev: CalendarEvent) {
@@ -324,7 +404,11 @@ export function CalendarView({
         const { id } = await createCalendarTask({
           label: t.label,
           projectId: t.projectId,
-          schedule: { date: t.day, startsAt: t.minutes == null ? null : fields.startsAt, durationMin: t.minutes == null ? null : t.durationMin },
+          schedule: {
+            date: t.day,
+            startsAt: t.minutes == null ? null : fields.startsAt,
+            durationMin: t.minutes == null ? null : t.durationMin,
+          },
         });
         const proj = projects.find((p) => p.id === t.projectId);
         setLocal((l) => [
@@ -369,19 +453,37 @@ export function CalendarView({
 
   // Mis iniciativas vencidas (pendientes y con la fecha ya pasada): salen en el panel aunque estés en otro mes.
   const overdue = useMemo(
-    () => local.filter((e) => e.kind === "task" && e.mine && !e.done && eventDays(e).at(-1)! < today).sort((a, b) => b.startsAt.localeCompare(a.startsAt)),
+    () =>
+      local
+        .filter(
+          (e) =>
+            e.kind === "task" &&
+            e.mine &&
+            !e.done &&
+            eventDays(e).at(-1)! < today,
+        )
+        .sort((a, b) => b.startsAt.localeCompare(a.startsAt)),
     [local, today],
   );
 
   function step(dir: 1 | -1) {
-    setAnchor((a) => (view === "mes" ? addMonths(a, dir) : addDays(a, 7 * dir)));
+    setAnchor((a) =>
+      view === "mes" ? addMonths(a, dir) : addDays(a, 7 * dir),
+    );
   }
 
   // Atajos de Google Calendar: t (hoy), j/k o flechas (adelante/atrás), m/w/a (vista).
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement | null;
-      if (open || e.metaKey || e.ctrlKey || e.altKey || t?.closest("input, textarea, select, [contenteditable]")) return;
+      if (
+        open ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        t?.closest("input, textarea, select, [contenteditable]")
+      )
+        return;
       if (e.key === "t") setAnchor(today);
       else if (e.key === "j" || e.key === "ArrowRight") step(1);
       else if (e.key === "k" || e.key === "ArrowLeft") step(-1);
@@ -399,299 +501,440 @@ export function CalendarView({
       ? weekTitle(startOfWeek(anchor))
       : `${MONTHS[monthIndex(anchor)]} ${year(anchor)}`;
 
-  const upcoming = events.filter((ev) => ev.kind !== "project" && eventDays(ev).at(-1)! >= today).slice(0, 6);
+  const upcoming = events
+    .filter((ev) => ev.kind !== "project" && eventDays(ev).at(-1)! >= today)
+    .slice(0, 6);
 
   return (
     <CalCtx.Provider value={cal}>
-    <div className="cal mx-auto flex w-full max-w-[1500px] min-h-0 flex-1 gap-5 px-3 py-4 sm:px-5 lg:px-6">
-      {/* --- Lateral: mini-calendario + próximos --- */}
-      <aside className="hidden w-64 shrink-0 flex-col gap-4 overflow-y-auto lg:flex">
-        <MiniMonth anchor={anchor} today={today} byDay={byDay} onPick={(d) => setAnchor(d)} />
-        <div className="card flex flex-col gap-1 p-3">
-          <h3 className="px-1 pb-1 text-sm font-semibold text-[var(--text-primary)]">Próximos</h3>
-          {upcoming.length === 0 && (
-            <p className="px-1 pb-1 text-xs text-[var(--text-muted)]">
-              Nada a la vista. Reenvía un evento a events@decelera.com y aparecerá aquí.
-            </p>
-          )}
-          {upcoming.map((ev) => {
-            const d = eventDays(ev)[0];
-            return (
-              <button
-                key={ev.id}
-                type="button"
-                onClick={() => setOpen(ev)}
-                className="flex items-center gap-3 rounded-xl px-1.5 py-1.5 text-left transition-colors hover:bg-[var(--row-hover)]"
-              >
-                <span
-                  className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl leading-none"
-                  style={{ background: `color-mix(in srgb, ${ACCENT} 12%, transparent)`, color: ACCENT }}
-                >
-                  <span className="text-[9px] font-bold uppercase">{MONTHS[monthIndex(d)].slice(0, 3)}</span>
-                  <span className="text-base font-bold">{dayOfMonth(d)}</span>
-                </span>
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate text-[13px] font-semibold text-[var(--text-primary)]">{ev.title}</span>
-                  <span className="truncate text-[11px] text-[var(--text-muted)]">
-                    {ev.allDay ? "Todo el día" : hhmm(ev.startsAt)}
-                    {ev.location ? ` · ${ev.location}` : ""}
-                  </span>
-                </span>
-                {ev.going.length > 0 && (
-                  <span className="ml-auto">
-                    <AvatarStack people={ev.going} size={18} max={3} />
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-        {(overdue.length > 0 || unsched.length > 0) && (
-          <div
-            className="card flex flex-col gap-1 p-3"
-            {...dropProps(cal, today, undefined)}
-            onDrop={(e) => {
-              const id = e.dataTransfer.getData(MIME);
-              if (!id) return;
-              e.preventDefault();
-              if (local.some((x) => x.id === id)) unscheduleTask(id);
-            }}
-          >
-            <h3 className="px-1 pb-1 text-sm font-semibold text-[var(--text-primary)]">Por planificar</h3>
-            <p className="px-1 pb-1 text-[11px] text-[var(--text-muted)]">Arrastra una al calendario para darle día y hora. Suelta aquí una del calendario para quitarle la fecha.</p>
-            {overdue.length > 0 && (
-              <p className="px-1 pt-1 text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--status-critical)" }}>
-                Vencidas · {overdue.length}
+      <div className="cal mx-auto flex w-full max-w-[1500px] min-h-0 flex-1 gap-5 px-3 py-4 sm:px-5 lg:px-6">
+        {/* --- Lateral: mini-calendario + próximos --- */}
+        <aside className="hidden w-64 shrink-0 flex-col gap-4 overflow-y-auto lg:flex">
+          <MiniMonth
+            anchor={anchor}
+            today={today}
+            byDay={byDay}
+            onPick={(d) => setAnchor(d)}
+          />
+          <div className="card flex flex-col gap-1 p-3">
+            <h3 className="px-1 pb-1 text-sm font-semibold text-[var(--text-primary)]">
+              Próximos
+            </h3>
+            {upcoming.length === 0 && (
+              <p className="px-1 pb-1 text-xs text-[var(--text-muted)]">
+                Nada a la vista. Reenvía un evento a events@decelera.com y
+                aparecerá aquí.
               </p>
             )}
-            {overdue.slice(0, 8).map((ev) => (
-              <button
-                key={ev.id}
-                type="button"
-                {...dragProps(cal, ev)}
-                onClick={() => {
-                  setAnchor(eventDays(ev)[0]);
-                  setOpen(ev);
-                }}
-                title={ev.projectTitle ?? "Sin proyecto"}
-                className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[12px] hover:bg-[var(--row-hover)]"
-              >
-                <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: "var(--status-critical)" }} />
-                <span className="min-w-0 flex-1 truncate font-semibold text-[var(--text-primary)]">{ev.title}</span>
-                <span className="shrink-0 tabular-nums text-[var(--text-muted)]">{dayOfMonth(eventDays(ev)[0])} {MONTHS[monthIndex(eventDays(ev)[0])].slice(0, 3)}</span>
-              </button>
-            ))}
-            {overdue.length > 8 && <p className="px-1.5 text-[11px] text-[var(--text-muted)]">+{overdue.length - 8} más vencidas</p>}
-            {unsched.length > 0 && (
-              <p className="px-1 pt-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Sin fecha · {unsched.length}</p>
-            )}
-            {unsched.slice(0, 10).map((u) => (
-              <div
-                key={u.id}
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData(MIME, u.id);
-                  e.dataTransfer.effectAllowed = "move";
-                }}
-                title={u.projectTitle ?? "Sin proyecto"}
-                className="flex cursor-grab items-center gap-2 rounded-lg px-1.5 py-1 text-[12px] hover:bg-[var(--row-hover)]"
-              >
-                <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: "var(--brand-sun)" }} />
-                <span className="min-w-0 flex-1 truncate font-semibold text-[var(--text-primary)]">{u.title}</span>
+            {upcoming.map((ev) => {
+              const d = eventDays(ev)[0];
+              return (
                 <button
+                  key={ev.id}
                   type="button"
-                  onClick={() => dropTask(u.id, { day: today, minutes: null })}
-                  className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:bg-[var(--pill-neutral-bg)]"
+                  onClick={() => setOpen(ev)}
+                  className="flex items-center gap-3 rounded-xl px-1.5 py-1.5 text-left transition-colors hover:bg-[var(--row-hover)]"
                 >
-                  Hoy
+                  <span
+                    className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl leading-none"
+                    style={{
+                      background: `color-mix(in srgb, ${ACCENT} 12%, transparent)`,
+                      color: ACCENT,
+                    }}
+                  >
+                    <span className="text-[9px] font-bold uppercase">
+                      {MONTHS[monthIndex(d)].slice(0, 3)}
+                    </span>
+                    <span className="text-base font-bold">{dayOfMonth(d)}</span>
+                  </span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                      {ev.title}
+                    </span>
+                    <span className="truncate text-[11px] text-[var(--text-muted)]">
+                      {ev.allDay ? "Todo el día" : hhmm(ev.startsAt)}
+                      {ev.location ? ` · ${ev.location}` : ""}
+                    </span>
+                  </span>
+                  {ev.going.length > 0 && (
+                    <span className="ml-auto">
+                      <AvatarStack people={ev.going} size={18} max={3} />
+                    </span>
+                  )}
                 </button>
-              </div>
-            ))}
-            {unsched.length > 10 && <p className="px-1.5 text-[11px] text-[var(--text-muted)]">+{unsched.length - 10} más sin fecha</p>}
+              );
+            })}
           </div>
-        )}
-        <div className="flex flex-col gap-1.5 px-2 text-[11px] text-[var(--text-muted)]">
-          <span className="flex items-center gap-2">
-            <span className="h-2.5 w-5 rounded" style={chipStyle(true, false)} /> Vas
-          </span>
-          <span className="flex items-center gap-2">
-            <span className="h-2.5 w-5 rounded" style={chipStyle(false, false)} /> Sin respuesta tuya
-          </span>
-          <span className="flex items-center gap-2">
-            <span className="h-2.5 w-5 rounded" style={chipStyle(false, false, "var(--brand-sun)")} /> ☐ Iniciativa de un proyecto
-          </span>
-          <span className="flex items-center gap-2">
-            <span className="h-2.5 w-5 rounded" style={chipStyle(false, false, "var(--brand-water)")} /> ▬ Proyecto (inicio – fin)
-          </span>
-          <span className="pt-1">Pincha un evento para decir si vas. Clic en un hueco de la semana para crear una iniciativa; arrástrala para moverla y tira del borde inferior para cambiar su duración.</span>
-        </div>
-      </aside>
+          {(overdue.length > 0 || unsched.length > 0) && (
+            <div
+              className="card flex flex-col gap-1 p-3"
+              {...dropProps(cal, today, undefined)}
+              onDrop={(e) => {
+                const id = e.dataTransfer.getData(MIME);
+                if (!id) return;
+                e.preventDefault();
+                if (local.some((x) => x.id === id)) unscheduleTask(id);
+              }}
+            >
+              <h3 className="px-1 pb-1 text-sm font-semibold text-[var(--text-primary)]">
+                Por planificar
+              </h3>
+              <p className="px-1 pb-1 text-[11px] text-[var(--text-muted)]">
+                Arrastra una al calendario para darle día y hora. Suelta aquí
+                una del calendario para quitarle la fecha.
+              </p>
+              {overdue.length > 0 && (
+                <p
+                  className="px-1 pt-1 text-[10px] font-bold uppercase tracking-wider"
+                  style={{ color: "var(--status-critical)" }}
+                >
+                  Vencidas · {overdue.length}
+                </p>
+              )}
+              {overdue.slice(0, 8).map((ev) => (
+                <button
+                  key={ev.id}
+                  type="button"
+                  {...dragProps(cal, ev)}
+                  onClick={() => {
+                    setAnchor(eventDays(ev)[0]);
+                    setOpen(ev);
+                  }}
+                  title={ev.projectTitle ?? "Sin proyecto"}
+                  className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[12px] hover:bg-[var(--row-hover)]"
+                >
+                  <span
+                    aria-hidden
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ background: "var(--status-critical)" }}
+                  />
+                  <span className="min-w-0 flex-1 truncate font-semibold text-[var(--text-primary)]">
+                    {ev.title}
+                  </span>
+                  <span className="shrink-0 tabular-nums text-[var(--text-muted)]">
+                    {dayOfMonth(eventDays(ev)[0])}{" "}
+                    {MONTHS[monthIndex(eventDays(ev)[0])].slice(0, 3)}
+                  </span>
+                </button>
+              ))}
+              {overdue.length > 8 && (
+                <p className="px-1.5 text-[11px] text-[var(--text-muted)]">
+                  +{overdue.length - 8} más vencidas
+                </p>
+              )}
+              {unsched.length > 0 && (
+                <p className="px-1 pt-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Sin fecha · {unsched.length}
+                </p>
+              )}
+              {unsched.slice(0, 10).map((u) => (
+                <div
+                  key={u.id}
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(MIME, u.id);
+                    e.dataTransfer.effectAllowed = "move";
+                  }}
+                  title={u.projectTitle ?? "Sin proyecto"}
+                  className="flex cursor-grab items-center gap-2 rounded-lg px-1.5 py-1 text-[12px] hover:bg-[var(--row-hover)]"
+                >
+                  <span
+                    aria-hidden
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ background: "var(--brand-sun)" }}
+                  />
+                  <span className="min-w-0 flex-1 truncate font-semibold text-[var(--text-primary)]">
+                    {u.title}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      dropTask(u.id, { day: today, minutes: null })
+                    }
+                    className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:bg-[var(--pill-neutral-bg)]"
+                  >
+                    Hoy
+                  </button>
+                </div>
+              ))}
+              {unsched.length > 10 && (
+                <p className="px-1.5 text-[11px] text-[var(--text-muted)]">
+                  +{unsched.length - 10} más sin fecha
+                </p>
+              )}
+            </div>
+          )}
+          <div className="flex flex-col gap-1.5 px-2 text-[11px] text-[var(--text-muted)]">
+            <span className="flex items-center gap-2">
+              <span
+                className="h-2.5 w-5 rounded"
+                style={chipStyle(true, false)}
+              />{" "}
+              Vas
+            </span>
+            <span className="flex items-center gap-2">
+              <span
+                className="h-2.5 w-5 rounded"
+                style={chipStyle(false, false)}
+              />{" "}
+              Sin respuesta tuya
+            </span>
+            <span className="flex items-center gap-2">
+              <span
+                className="h-2.5 w-5 rounded"
+                style={chipStyle(false, false, "var(--brand-sun)")}
+              />{" "}
+              ☐ Iniciativa de un proyecto
+            </span>
+            <span className="flex items-center gap-2">
+              <span
+                className="h-2.5 w-5 rounded"
+                style={chipStyle(false, false, "var(--brand-water)")}
+              />{" "}
+              ▬ Proyecto (inicio – fin)
+            </span>
+            <span className="pt-1">
+              Pincha un evento para decir si vas. Clic en un hueco de la semana
+              para crear una iniciativa; arrástrala para moverla y tira del
+              borde inferior para cambiar su duración.
+            </span>
+          </div>
+        </aside>
 
-      {/* --- Principal --- */}
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setAnchor(today)}
-            title="Hoy (t)"
-            className="rounded-full border border-[var(--border)] bg-[var(--surface-1)] px-4 py-1.5 text-sm font-semibold text-[var(--text-primary)] shadow-sm transition-colors hover:bg-[var(--row-hover)]"
-          >
-            Hoy
-          </button>
-          <div className="flex items-center">
-            <IconButton label="Anterior (k)" onClick={() => step(-1)}>
-              <path d="M15 6l-6 6 6 6" />
-            </IconButton>
-            <IconButton label="Siguiente (j)" onClick={() => step(1)}>
-              <path d="M9 6l6 6-6 6" />
-            </IconButton>
-          </div>
-          <h1 className="page-title text-xl capitalize tracking-tight text-[var(--text-primary)] sm:text-2xl">{title}</h1>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+        {/* --- Principal --- */}
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => cal.create(anchor, null)}
-              className="rounded-full bg-[var(--brand-sea)] px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:opacity-90"
+              onClick={() => setAnchor(today)}
+              title="Hoy (t)"
+              className="rounded-full border border-[var(--border)] bg-[var(--surface-1)] px-4 py-1.5 text-sm font-semibold text-[var(--text-primary)] shadow-sm transition-colors hover:bg-[var(--row-hover)]"
             >
-              + Iniciativa
+              Hoy
             </button>
-            <div className="flex items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-1)] p-0.5 shadow-sm" role="group" aria-label="Qué ver">
+            <div className="flex items-center">
+              <IconButton label="Anterior (k)" onClick={() => step(-1)}>
+                <path d="M15 6l-6 6 6 6" />
+              </IconButton>
+              <IconButton label="Siguiente (j)" onClick={() => step(1)}>
+                <path d="M9 6l6 6-6 6" />
+              </IconButton>
+            </div>
+            <h1 className="page-title text-xl capitalize tracking-tight text-[var(--text-primary)] sm:text-2xl">
+              {title}
+            </h1>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => cal.create(anchor, null)}
+                className="rounded-full bg-[var(--brand-sea)] px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:opacity-90"
+              >
+                + Iniciativa
+              </button>
+              <div
+                className="flex items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-1)] p-0.5 shadow-sm"
+                role="group"
+                aria-label="Qué ver"
+              >
+                {(
+                  [
+                    ["mine", "Lo mío"],
+                    ["all", "Todo el equipo"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={scope === id}
+                    onClick={() => setScope(id)}
+                    className="rounded-full px-3 py-1 text-sm font-semibold transition-colors"
+                    style={
+                      scope === id
+                        ? {
+                            background: `color-mix(in srgb, ${ACCENT} 12%, transparent)`,
+                            color: ACCENT,
+                          }
+                        : { color: "var(--text-muted)" }
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               {(
                 [
-                  ["mine", "Lo mío"],
-                  ["all", "Todo el equipo"],
+                  ["event", "Eventos", ACCENT],
+                  ["task", "Iniciativas", "var(--brand-sun)"],
+                  ["project", "Proyectos", "var(--brand-water)"],
+                  ...(calendar.connected
+                    ? ([["meeting", "Mi calendario", MEETING]] as const)
+                    : []),
                 ] as const
-              ).map(([id, label]) => (
+              ).map(([k, label, c]) => (
                 <button
-                  key={id}
+                  key={k}
                   type="button"
-                  aria-pressed={scope === id}
-                  onClick={() => setScope(id)}
-                  className="rounded-full px-3 py-1 text-sm font-semibold transition-colors"
-                  style={scope === id ? { background: `color-mix(in srgb, ${ACCENT} 12%, transparent)`, color: ACCENT } : { color: "var(--text-muted)" }}
+                  aria-pressed={shown[k]}
+                  onClick={() => setShown((s) => ({ ...s, [k]: !s[k] }))}
+                  className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-1)] px-3 py-1 text-sm font-semibold shadow-sm transition-opacity"
+                  style={{
+                    opacity: shown[k] ? 1 : 0.45,
+                    color: "var(--text-primary)",
+                  }}
                 >
+                  <span
+                    aria-hidden
+                    className="h-2 w-2 rounded-full"
+                    style={{ background: c }}
+                  />
                   {label}
                 </button>
               ))}
+              <button
+                type="button"
+                aria-pressed={showDone}
+                onClick={() => setShowDone((v) => !v)}
+                title="Mostrar también las iniciativas ya hechas"
+                className="rounded-full border border-[var(--border)] bg-[var(--surface-1)] px-3 py-1 text-sm font-semibold shadow-sm transition-opacity"
+                style={{
+                  opacity: showDone ? 1 : 0.45,
+                  color: "var(--text-primary)",
+                }}
+              >
+                ✓ Hechas
+              </button>
+              <ConnectCalendar status={calendar} redirectTo="/calendario" />
             </div>
-            {(
-              [
-                ["event", "Eventos", ACCENT],
-                ["task", "Iniciativas", "var(--brand-sun)"],
-                ["project", "Proyectos", "var(--brand-water)"],
-                ...(calendar.connected ? ([["meeting", "Mi calendario", MEETING]] as const) : []),
-              ] as const
-            ).map(([k, label, c]) => (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={shown[k]}
-                onClick={() => setShown((s) => ({ ...s, [k]: !s[k] }))}
-                className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-1)] px-3 py-1 text-sm font-semibold shadow-sm transition-opacity"
-                style={{ opacity: shown[k] ? 1 : 0.45, color: "var(--text-primary)" }}
-              >
-                <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: c }} />
-                {label}
-              </button>
-            ))}
-            <button
-              type="button"
-              aria-pressed={showDone}
-              onClick={() => setShowDone((v) => !v)}
-              title="Mostrar también las iniciativas ya hechas"
-              className="rounded-full border border-[var(--border)] bg-[var(--surface-1)] px-3 py-1 text-sm font-semibold shadow-sm transition-opacity"
-              style={{ opacity: showDone ? 1 : 0.45, color: "var(--text-primary)" }}
+            <div
+              role="tablist"
+              className="flex items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-1)] p-0.5 shadow-sm"
             >
-              ✓ Hechas
-            </button>
-            <ConnectCalendar status={calendar} redirectTo="/calendario" />
+              {VIEWS.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === v.id}
+                  title={`${v.label} (${v.key})`}
+                  onClick={() => setView(v.id)}
+                  className="rounded-full px-3.5 py-1 text-sm font-semibold transition-colors"
+                  style={
+                    view === v.id
+                      ? {
+                          background: `color-mix(in srgb, ${ACCENT} 12%, transparent)`,
+                          color: ACCENT,
+                        }
+                      : { color: "var(--text-muted)" }
+                  }
+                >
+                  {v.label}
+                </button>
+              ))}
+            </div>
           </div>
+
           <div
-            role="tablist"
-            className="flex items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-1)] p-0.5 shadow-sm"
+            key={`${view}-${view === "mes" ? startOfMonth(anchor) : startOfWeek(anchor)}`}
+            className="hub-reveal flex min-h-0 flex-1 flex-col"
           >
-            {VIEWS.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                role="tab"
-                aria-selected={view === v.id}
-                title={`${v.label} (${v.key})`}
-                onClick={() => setView(v.id)}
-                className="rounded-full px-3.5 py-1 text-sm font-semibold transition-colors"
-                style={
-                  view === v.id
-                    ? { background: `color-mix(in srgb, ${ACCENT} 12%, transparent)`, color: ACCENT }
-                    : { color: "var(--text-muted)" }
-                }
-              >
-                {v.label}
-              </button>
-            ))}
+            {view === "mes" && (
+              <MonthView
+                anchor={anchor}
+                today={today}
+                byDay={byDay}
+                me={meEmail}
+                onOpen={setOpen}
+                onMore={(d) => {
+                  setAnchor(d);
+                  setView("semana");
+                }}
+              />
+            )}
+            {view === "semana" && (
+              <WeekView
+                anchor={anchor}
+                today={today}
+                byDay={byDay}
+                me={meEmail}
+                onOpen={setOpen}
+              />
+            )}
+            {view === "agenda" && (
+              <AgendaView
+                events={events}
+                from={anchor}
+                today={today}
+                me={meEmail}
+                onOpen={setOpen}
+              />
+            )}
           </div>
-        </div>
+        </section>
 
-        <div key={`${view}-${view === "mes" ? startOfMonth(anchor) : startOfWeek(anchor)}`} className="hub-reveal flex min-h-0 flex-1 flex-col">
-          {view === "mes" && (
-            <MonthView
-              anchor={anchor}
-              today={today}
-              byDay={byDay}
-              me={meEmail}
-              onOpen={setOpen}
-              onMore={(d) => {
-                setAnchor(d);
-                setView("semana");
-              }}
-            />
-          )}
-          {view === "semana" && <WeekView anchor={anchor} today={today} byDay={byDay} me={meEmail} onOpen={setOpen} />}
-          {view === "agenda" && <AgendaView events={events} from={anchor} today={today} me={meEmail} onOpen={setOpen} />}
-        </div>
-      </section>
-
-      {open && open.kind && open.kind !== "event" && <WorkDialog ev={open} today={today} onToggle={() => toggleDone(open)} onUnschedule={() => unscheduleTask(open.id)} onClose={() => setOpen(null)} />}
-      {open && (!open.kind || open.kind === "event") && (
-        <EventDialog
-          ev={open}
-          today={today}
-          me={meEmail}
-          saving={saving}
-          error={rsvpError}
-          onAnswer={(r) => answer(open, r)}
-          onClose={() => setOpen(null)}
-        />
-      )}
-      {createAt && (
-        <CreateTaskDialog
-          day={createAt.day}
-          minutes={createAt.minutes}
-          projects={projects}
-          error={planError}
-          saving={creating}
-          onCreate={createTask}
-          onClose={() => setCreateAt(null)}
-        />
-      )}
-      {planError && !createAt && (
-        <div role="alert" className="fixed bottom-4 left-1/2 z-[210] -translate-x-1/2 rounded-full bg-[var(--status-critical)] px-4 py-2 text-sm font-semibold text-white shadow-lg">
-          {planError}
-        </div>
-      )}
-    </div>
+        {open && open.kind && open.kind !== "event" && (
+          <WorkDialog
+            ev={open}
+            today={today}
+            onToggle={() => toggleDone(open)}
+            onUnschedule={() => unscheduleTask(open.id)}
+            onClose={() => setOpen(null)}
+          />
+        )}
+        {open && (!open.kind || open.kind === "event") && (
+          <EventDialog
+            ev={open}
+            today={today}
+            me={meEmail}
+            saving={saving}
+            error={rsvpError}
+            onAnswer={(r) => answer(open, r)}
+            onClose={() => setOpen(null)}
+          />
+        )}
+        {createAt && (
+          <CreateTaskDialog
+            day={createAt.day}
+            minutes={createAt.minutes}
+            projects={projects}
+            error={planError}
+            saving={creating}
+            onCreate={createTask}
+            onClose={() => setCreateAt(null)}
+          />
+        )}
+        {planError && !createAt && (
+          <div
+            role="alert"
+            className="fixed bottom-4 left-1/2 z-[210] -translate-x-1/2 rounded-full bg-[var(--status-critical)] px-4 py-2 text-sm font-semibold text-white shadow-lg"
+          >
+            {planError}
+          </div>
+        )}
+      </div>
     </CalCtx.Provider>
   );
 }
 
 function weekTitle(monday: DayKey): string {
   const sunday = addDays(monday, 6);
-  if (monthIndex(monday) === monthIndex(sunday)) return `${MONTHS[monthIndex(monday)]} ${year(monday)}`;
+  if (monthIndex(monday) === monthIndex(sunday))
+    return `${MONTHS[monthIndex(monday)]} ${year(monday)}`;
   const a = MONTHS[monthIndex(monday)].slice(0, 3);
   const b = MONTHS[monthIndex(sunday)].slice(0, 3);
-  return year(monday) === year(sunday) ? `${a} – ${b} ${year(sunday)}` : `${a} ${year(monday)} – ${b} ${year(sunday)}`;
+  return year(monday) === year(sunday)
+    ? `${a} – ${b} ${year(sunday)}`
+    : `${a} ${year(monday)} – ${b} ${year(sunday)}`;
 }
 
-function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+function IconButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
   return (
     <button
       type="button"
@@ -700,14 +943,34 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
       onClick={onClick}
       className="grid h-9 w-9 place-items-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--row-hover)]"
     >
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden
+      >
         {children}
       </svg>
     </button>
   );
 }
 
-function DayNumber({ day, today, size = 26, muted = false }: { day: DayKey; today: DayKey; size?: number; muted?: boolean }) {
+function DayNumber({
+  day,
+  today,
+  size = 26,
+  muted = false,
+}: {
+  day: DayKey;
+  today: DayKey;
+  size?: number;
+  muted?: boolean;
+}) {
   const isToday = day === today;
   return (
     <span
@@ -717,8 +980,14 @@ function DayNumber({ day, today, size = 26, muted = false }: { day: DayKey; toda
         height: size,
         fontSize: size * 0.46,
         background: isToday ? ACCENT : "transparent",
-        color: isToday ? "#fff" : muted ? "var(--text-muted)" : "var(--text-primary)",
-        boxShadow: isToday ? `0 6px 16px -6px color-mix(in srgb, ${ACCENT} 70%, transparent)` : undefined,
+        color: isToday
+          ? "#fff"
+          : muted
+            ? "var(--text-muted)"
+            : "var(--text-primary)",
+        boxShadow: isToday
+          ? `0 6px 16px -6px color-mix(in srgb, ${ACCENT} 70%, transparent)`
+          : undefined,
       }}
     >
       {dayOfMonth(day)}
@@ -753,17 +1022,30 @@ function MiniMonth({
           {MONTHS[monthIndex(month)]} {year(month)}
         </span>
         <div className="flex">
-          <button type="button" aria-label="Mes anterior" onClick={() => setMonth(addMonths(month, -1))} className="grid h-7 w-7 place-items-center rounded-full text-[var(--text-muted)] hover:bg-[var(--row-hover)]">
+          <button
+            type="button"
+            aria-label="Mes anterior"
+            onClick={() => setMonth(addMonths(month, -1))}
+            className="grid h-7 w-7 place-items-center rounded-full text-[var(--text-muted)] hover:bg-[var(--row-hover)]"
+          >
             ‹
           </button>
-          <button type="button" aria-label="Mes siguiente" onClick={() => setMonth(addMonths(month, 1))} className="grid h-7 w-7 place-items-center rounded-full text-[var(--text-muted)] hover:bg-[var(--row-hover)]">
+          <button
+            type="button"
+            aria-label="Mes siguiente"
+            onClick={() => setMonth(addMonths(month, 1))}
+            className="grid h-7 w-7 place-items-center rounded-full text-[var(--text-muted)] hover:bg-[var(--row-hover)]"
+          >
             ›
           </button>
         </div>
       </div>
       <div className="grid grid-cols-7 text-center">
         {WEEKDAYS_SHORT.map((w) => (
-          <span key={w} className="py-1 text-[10px] font-semibold uppercase text-[var(--text-muted)]">
+          <span
+            key={w}
+            className="py-1 text-[10px] font-semibold uppercase text-[var(--text-muted)]"
+          >
             {w[0]}
           </span>
         ))}
@@ -781,15 +1063,30 @@ function MiniMonth({
               <span
                 className="grid h-6 w-6 place-items-center rounded-full font-semibold tabular-nums"
                 style={{
-                  background: d === today ? ACCENT : selected ? `color-mix(in srgb, ${ACCENT} 14%, transparent)` : undefined,
-                  color: d === today ? "#fff" : selected ? ACCENT : inMonth ? "var(--text-primary)" : "var(--text-muted)",
+                  background:
+                    d === today
+                      ? ACCENT
+                      : selected
+                        ? `color-mix(in srgb, ${ACCENT} 14%, transparent)`
+                        : undefined,
+                  color:
+                    d === today
+                      ? "#fff"
+                      : selected
+                        ? ACCENT
+                        : inMonth
+                          ? "var(--text-primary)"
+                          : "var(--text-muted)",
                   opacity: inMonth ? 1 : 0.55,
                 }}
               >
                 {dayOfMonth(d)}
               </span>
               {has && d !== today && (
-                <span className="absolute bottom-0.5 h-1 w-1 rounded-full" style={{ background: ACCENT }} />
+                <span
+                  className="absolute bottom-0.5 h-1 w-1 rounded-full"
+                  style={{ background: ACCENT }}
+                />
               )}
             </button>
           );
@@ -824,7 +1121,10 @@ function MonthView({
     <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="grid grid-cols-7 border-b border-[var(--border)]">
         {WEEKDAYS_SHORT.map((w) => (
-          <span key={w} className="py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+          <span
+            key={w}
+            className="py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]"
+          >
             {w}
           </span>
         ))}
@@ -852,12 +1152,26 @@ function MonthView({
               {/* Móvil: puntos; desde sm: pastillas como en Google. */}
               <div className="flex flex-wrap justify-center gap-0.5 sm:hidden">
                 {list.map((ev) => (
-                  <button key={ev.id} type="button" aria-label={ev.title} onClick={() => onOpen(ev)} className="cal-chip h-1.5 w-1.5 rounded-full" style={{ background: accentOf(ev) }} />
+                  <button
+                    key={ev.id}
+                    type="button"
+                    aria-label={ev.title}
+                    onClick={() => onOpen(ev)}
+                    className="cal-chip h-1.5 w-1.5 rounded-full"
+                    style={{ background: accentOf(ev) }}
+                  />
                 ))}
               </div>
               <div className="hidden min-w-0 flex-col gap-0.5 sm:flex">
                 {shown.map((ev) => (
-                  <MonthChip key={ev.id} ev={ev} day={d} today={today} going={isGoing(ev, me)} onOpen={onOpen} />
+                  <MonthChip
+                    key={ev.id}
+                    ev={ev}
+                    day={d}
+                    today={today}
+                    going={isGoing(ev, me)}
+                    onOpen={onOpen}
+                  />
                 ))}
                 {list.length > shown.length && (
                   <button
@@ -904,10 +1218,19 @@ function MonthChip({
         style={chipStyle(going, past || !!ev.done, accentOf(ev))}
       >
         <span className="flex min-w-0 items-center gap-1">
-          <span className="truncate">{days.length > 1 && day !== days[0] ? `↳ ${titleOf(ev)}` : titleOf(ev)}</span>
+          <span className="truncate">
+            {days.length > 1 && day !== days[0]
+              ? `↳ ${titleOf(ev)}`
+              : titleOf(ev)}
+          </span>
           {ev.going.length > 0 && (
             <span className="ml-auto hidden xl:block">
-              <AvatarStack people={ev.going} size={14} max={3} ring={going ? ACCENT : undefined} />
+              <AvatarStack
+                people={ev.going}
+                size={14}
+                max={3}
+                ring={going ? ACCENT : undefined}
+              />
             </span>
           )}
         </span>
@@ -920,14 +1243,33 @@ function MonthChip({
       {...drag}
       onClick={() => onOpen(ev)}
       className="cal-chip flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-[11px] hover:bg-[var(--row-hover)]"
-      style={{ opacity: past || ev.done ? 0.55 : 1, ...(going ? chipStyle(true, past) : {}) }}
+      style={{
+        opacity: past || ev.done ? 0.55 : 1,
+        ...(going ? chipStyle(true, past) : {}),
+      }}
     >
-      {!going && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: accentOf(ev) }} />}
-      <span className={going ? "font-medium" : "text-[var(--text-secondary)]"}>{hhmm(ev.startsAt)}</span>
-      <span className={`truncate font-semibold ${going ? "" : "text-[var(--text-primary)]"}`}>{titleOf(ev)}</span>
+      {!going && (
+        <span
+          className="h-2 w-2 shrink-0 rounded-full"
+          style={{ background: accentOf(ev) }}
+        />
+      )}
+      <span className={going ? "font-medium" : "text-[var(--text-secondary)]"}>
+        {hhmm(ev.startsAt)}
+      </span>
+      <span
+        className={`truncate font-semibold ${going ? "" : "text-[var(--text-primary)]"}`}
+      >
+        {titleOf(ev)}
+      </span>
       {ev.going.length > 0 && (
         <span className="ml-auto hidden shrink-0 xl:block">
-          <AvatarStack people={ev.going} size={14} max={3} ring={going ? ACCENT : undefined} />
+          <AvatarStack
+            people={ev.going}
+            size={14}
+            max={3}
+            ring={going ? ACCENT : undefined}
+          />
         </span>
       )}
     </button>
@@ -935,7 +1277,13 @@ function MonthChip({
 }
 
 // --- Vista de semana (rejilla horaria) ---
-type Placed = { ev: CalendarEvent; top: number; height: number; col: number; cols: number };
+type Placed = {
+  ev: CalendarEvent;
+  top: number;
+  height: number;
+  col: number;
+  cols: number;
+};
 
 /** Coloca los eventos con hora de un día en columnas cuando se solapan (como Google). */
 function layoutDay(list: CalendarEvent[]): Placed[] {
@@ -954,18 +1302,31 @@ function layoutDay(list: CalendarEvent[]): Placed[] {
     .sort((a, b) => a.start - b.start || b.end - a.end);
 
   const out: Placed[] = [];
-  let cluster: { ev: CalendarEvent; start: number; end: number; col: number }[] = [];
+  let cluster: {
+    ev: CalendarEvent;
+    start: number;
+    end: number;
+    col: number;
+  }[] = [];
   let clusterEnd = -1;
   const flush = () => {
     const cols = Math.max(1, ...cluster.map((c) => c.col + 1));
     for (const c of cluster) {
-      out.push({ ev: c.ev, top: (c.start / 60) * HOUR_PX, height: Math.max(22, ((c.end - c.start) / 60) * HOUR_PX - 2), col: c.col, cols });
+      out.push({
+        ev: c.ev,
+        top: (c.start / 60) * HOUR_PX,
+        height: Math.max(22, ((c.end - c.start) / 60) * HOUR_PX - 2),
+        col: c.col,
+        cols,
+      });
     }
     cluster = [];
   };
   for (const t of timed) {
     if (t.start >= clusterEnd && cluster.length) flush();
-    const used = new Set(cluster.filter((c) => c.end > t.start).map((c) => c.col));
+    const used = new Set(
+      cluster.filter((c) => c.end > t.start).map((c) => c.col),
+    );
     let col = 0;
     while (used.has(col)) col++;
     cluster.push({ ...t, col });
@@ -1018,7 +1379,10 @@ function WeekView({
 
   // Proyectos de la semana como barras que cruzan los días (columna inicio–fin), en filas ("carriles") sin solaparse.
   const projectSegs = (() => {
-    const found = new Map<string, { ev: CalendarEvent; s: number; e: number; lane: number }>();
+    const found = new Map<
+      string,
+      { ev: CalendarEvent; s: number; e: number; lane: number }
+    >();
     days.forEach((d, i) => {
       for (const ev of byDay.get(d) ?? []) {
         if (ev.kind !== "project") continue;
@@ -1027,7 +1391,12 @@ function WeekView({
         else found.set(ev.id, { ev, s: i, e: i, lane: 0 });
       }
     });
-    const segs = [...found.values()].sort((a, b) => a.s - b.s || b.e - b.s - (a.e - a.s) || a.ev.title.localeCompare(b.ev.title));
+    const segs = [...found.values()].sort(
+      (a, b) =>
+        a.s - b.s ||
+        b.e - b.s - (a.e - a.s) ||
+        a.ev.title.localeCompare(b.ev.title),
+    );
     const laneEnd: number[] = [];
     for (const g of segs) {
       let lane = laneEnd.findIndex((end) => end < g.s);
@@ -1038,7 +1407,9 @@ function WeekView({
     return segs;
   })();
   const projectLanes = projectSegs.reduce((m, g) => Math.max(m, g.lane + 1), 0);
-  const hiddenProjects = !moreProjects ? projectSegs.filter((g) => g.lane >= PROJECT_LANES).length : 0;
+  const hiddenProjects = !moreProjects
+    ? projectSegs.filter((g) => g.lane >= PROJECT_LANES).length
+    : 0;
   const TASKS_COLLAPSED = 2;
   const topRows = (
     [
@@ -1048,7 +1419,13 @@ function WeekView({
   )
     .map((r) => ({
       ...r,
-      cols: days.map((d) => (byDay.get(d) ?? []).filter((ev) => (ev.allDay || eventDays(ev).length > 1) && (ev.kind === "meeting" ? "event" : (ev.kind ?? "event")) === r.key)),
+      cols: days.map((d) =>
+        (byDay.get(d) ?? []).filter(
+          (ev) =>
+            (ev.allDay || eventDays(ev).length > 1) &&
+            (ev.kind === "meeting" ? "event" : (ev.kind ?? "event")) === r.key,
+        ),
+      ),
     }))
     .filter((r) => r.cols.some((l) => l.length > 0));
   const gridCols = "grid-cols-[52px_repeat(7,minmax(0,1fr))]";
@@ -1057,214 +1434,307 @@ function WeekView({
     <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* Móvil: la semana mantiene un ancho legible y se desliza en horizontal (cabecera y horas juntas). */}
       <div className="flex min-h-0 flex-1 flex-col max-sm:overflow-x-auto">
-      <div className="flex min-h-0 flex-1 flex-col max-sm:min-w-[640px]">
-      <div className={`grid ${gridCols} border-b border-[var(--border)]`}>
-        <span />
-        {days.map((d) => (
-          <div key={d} className="flex flex-col items-center gap-0.5 py-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: d === today ? ACCENT : "var(--text-muted)" }}>
-              {WEEKDAYS_SHORT[weekday(d)]}
-            </span>
-            <DayNumber day={d} today={today} size={34} />
-          </div>
-        ))}
-        {projectSegs.length > 0 && (
-          <>
-            <span className="flex flex-col items-end self-start pr-2 pt-1 text-right text-[10px] text-[var(--text-muted)]">
-              <span className="truncate">proyectos</span>
-              {moreProjects && projectLanes > PROJECT_LANES && (
-                <button type="button" onClick={() => setMoreProjects(false)} className="font-semibold hover:underline">
-                  ▴ menos
-                </button>
-              )}
-            </span>
-            <div className="col-span-7 grid grid-cols-7 gap-y-0.5 border-l border-[var(--border)] p-0.5 pb-1">
-              {projectSegs
-                .filter((g) => moreProjects || g.lane < PROJECT_LANES)
-                .map((g) => {
-                  const dys = eventDays(g.ev);
-                  const clipL = dys[0] < days[0];
-                  const clipR = dys[dys.length - 1] > days[6];
-                  return (
+        <div className="flex min-h-0 flex-1 flex-col max-sm:min-w-[640px]">
+          <div className={`grid ${gridCols} border-b border-[var(--border)]`}>
+            <span />
+            {days.map((d) => (
+              <div key={d} className="flex flex-col items-center gap-0.5 py-2">
+                <span
+                  className="text-[11px] font-semibold uppercase tracking-wide"
+                  style={{ color: d === today ? ACCENT : "var(--text-muted)" }}
+                >
+                  {WEEKDAYS_SHORT[weekday(d)]}
+                </span>
+                <DayNumber day={d} today={today} size={34} />
+              </div>
+            ))}
+            {projectSegs.length > 0 && (
+              <>
+                <span className="flex flex-col items-end self-start pr-2 pt-1 text-right text-[10px] text-[var(--text-muted)]">
+                  <span className="truncate">proyectos</span>
+                  {moreProjects && projectLanes > PROJECT_LANES && (
                     <button
-                      key={g.ev.id}
                       type="button"
-                      onClick={() => onOpen(g.ev)}
-                      title={g.ev.title}
-                      className="cal-chip mx-0.5 min-w-0 truncate px-1.5 py-0.5 text-left text-[11px] font-semibold hover:-translate-y-px"
+                      onClick={() => setMoreProjects(false)}
+                      className="font-semibold hover:underline"
+                    >
+                      ▴ menos
+                    </button>
+                  )}
+                </span>
+                <div className="col-span-7 grid grid-cols-7 gap-y-0.5 border-l border-[var(--border)] p-0.5 pb-1">
+                  {projectSegs
+                    .filter((g) => moreProjects || g.lane < PROJECT_LANES)
+                    .map((g) => {
+                      const dys = eventDays(g.ev);
+                      const clipL = dys[0] < days[0];
+                      const clipR = dys[dys.length - 1] > days[6];
+                      return (
+                        <button
+                          key={g.ev.id}
+                          type="button"
+                          onClick={() => onOpen(g.ev)}
+                          title={g.ev.title}
+                          className="cal-chip mx-0.5 min-w-0 truncate px-1.5 py-0.5 text-left text-[11px] font-semibold hover:-translate-y-px"
+                          style={{
+                            ...chipStyle(
+                              false,
+                              dys[dys.length - 1] < today,
+                              accentOf(g.ev),
+                            ),
+                            gridColumn: `${g.s + 1} / ${g.e + 2}`,
+                            gridRow: g.lane + 1,
+                            borderRadius: `${clipL ? 2 : 6}px ${clipR ? 2 : 6}px ${clipR ? 2 : 6}px ${clipL ? 2 : 6}px`,
+                          }}
+                        >
+                          {clipL ? "◂ " : ""}
+                          {titleOf(g.ev)}
+                          {clipR ? " ▸" : ""}
+                        </button>
+                      );
+                    })}
+                  {hiddenProjects > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setMoreProjects(true)}
+                      className="rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold text-[var(--text-muted)] hover:bg-[var(--row-hover)]"
                       style={{
-                        ...chipStyle(false, dys[dys.length - 1] < today, accentOf(g.ev)),
-                        gridColumn: `${g.s + 1} / ${g.e + 2}`,
-                        gridRow: g.lane + 1,
-                        borderRadius: `${clipL ? 2 : 6}px ${clipR ? 2 : 6}px ${clipR ? 2 : 6}px ${clipL ? 2 : 6}px`,
+                        gridColumn: "1 / 8",
+                        gridRow: PROJECT_LANES + 1,
                       }}
                     >
-                      {clipL ? "◂ " : ""}
-                      {titleOf(g.ev)}
-                      {clipR ? " ▸" : ""}
-                    </button>
-                  );
-                })}
-              {hiddenProjects > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setMoreProjects(true)}
-                  className="rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold text-[var(--text-muted)] hover:bg-[var(--row-hover)]"
-                  style={{ gridColumn: "1 / 8", gridRow: PROJECT_LANES + 1 }}
-                >
-                  +{hiddenProjects} {hiddenProjects === 1 ? "proyecto más" : "proyectos más"}
-                </button>
-              )}
-            </div>
-          </>
-        )}
-        {topRows.map((row) => (
-          <Fragment key={row.key}>
-            <span className="flex flex-col items-end self-start pr-2 pt-1 text-right text-[10px] text-[var(--text-muted)]">
-              <span className="truncate">{row.label}</span>
-              {row.key === "task" && moreTasks && row.cols.some((l) => l.length > TASKS_COLLAPSED) && (
-                <button type="button" onClick={() => setMoreTasks(false)} className="font-semibold hover:underline">
-                  ▴ menos
-                </button>
-              )}
-            </span>
-            {row.cols.map((list, i) => {
-              const cut = row.key === "task" && !moreTasks && list.length > TASKS_COLLAPSED;
-              const shownList = cut ? list.slice(0, TASKS_COLLAPSED) : list;
-              return (
-                <div key={days[i]} {...dropProps(cal, days[i])} className="flex min-w-0 flex-col gap-0.5 border-l border-[var(--border)] p-0.5 pb-1">
-                  {shownList.map((ev) => (
-                    <MonthChip key={ev.id} ev={ev} day={days[i]} today={today} going={isGoing(ev, me)} onOpen={onOpen} />
-                  ))}
-                  {cut && (
-                    <button
-                      type="button"
-                      onClick={() => setMoreTasks(true)}
-                      className="rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold text-[var(--text-muted)] hover:bg-[var(--row-hover)]"
-                    >
-                      +{list.length - TASKS_COLLAPSED} más
+                      +{hiddenProjects}{" "}
+                      {hiddenProjects === 1 ? "proyecto más" : "proyectos más"}
                     </button>
                   )}
                 </div>
-              );
-            })}
-          </Fragment>
-        ))}
-      </div>
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
-        <div className={`relative grid ${gridCols}`} style={{ height: 24 * HOUR_PX }}>
-          <div className="relative">
-            {Array.from({ length: 23 }, (_, h) => (
-              <span key={h} className="absolute right-2 -translate-y-1/2 text-[10px] tabular-nums text-[var(--text-muted)]" style={{ top: (h + 1) * HOUR_PX }}>
-                {String(h + 1).padStart(2, "0")}:00
-              </span>
+              </>
+            )}
+            {topRows.map((row) => (
+              <Fragment key={row.key}>
+                <span className="flex flex-col items-end self-start pr-2 pt-1 text-right text-[10px] text-[var(--text-muted)]">
+                  <span className="truncate">{row.label}</span>
+                  {row.key === "task" &&
+                    moreTasks &&
+                    row.cols.some((l) => l.length > TASKS_COLLAPSED) && (
+                      <button
+                        type="button"
+                        onClick={() => setMoreTasks(false)}
+                        className="font-semibold hover:underline"
+                      >
+                        ▴ menos
+                      </button>
+                    )}
+                </span>
+                {row.cols.map((list, i) => {
+                  const cut =
+                    row.key === "task" &&
+                    !moreTasks &&
+                    list.length > TASKS_COLLAPSED;
+                  const shownList = cut ? list.slice(0, TASKS_COLLAPSED) : list;
+                  return (
+                    <div
+                      key={days[i]}
+                      {...dropProps(cal, days[i])}
+                      className="flex min-w-0 flex-col gap-0.5 border-l border-[var(--border)] p-0.5 pb-1"
+                    >
+                      {shownList.map((ev) => (
+                        <MonthChip
+                          key={ev.id}
+                          ev={ev}
+                          day={days[i]}
+                          today={today}
+                          going={isGoing(ev, me)}
+                          onOpen={onOpen}
+                        />
+                      ))}
+                      {cut && (
+                        <button
+                          type="button"
+                          onClick={() => setMoreTasks(true)}
+                          className="rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold text-[var(--text-muted)] hover:bg-[var(--row-hover)]"
+                        >
+                          +{list.length - TASKS_COLLAPSED} más
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </Fragment>
             ))}
           </div>
-          {days.map((d) => {
-            const placed = layoutDay(byDay.get(d) ?? []);
-            return (
-              <div
-                key={d}
-                {...dropProps(cal, d, (e) => slotMinutes(e.clientY, e.currentTarget, 15))}
-                onClick={(e) => {
-                  // Clic en un hueco vacío (no en un bloque): nueva iniciativa a esa hora.
-                  if (e.target === e.currentTarget && cal) cal.create(d, slotMinutes(e.clientY, e.currentTarget, 30));
-                }}
-                className="relative border-l border-[var(--border)]"
-                style={{
-                  backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${HOUR_PX - 1}px, var(--gridline) ${HOUR_PX - 1}px, var(--gridline) ${HOUR_PX}px)`,
-                }}
-              >
-                {d === today && (
-                  <div className="pointer-events-none absolute inset-0" style={{ background: `color-mix(in srgb, ${ACCENT} 4%, transparent)` }} />
-                )}
-                {placed.map((p) => {
-                  const going = isGoing(p.ev, me);
-                  const past = d < today;
-                  return (
-                    <Fragment key={p.ev.id}>
-                    <button
-                      type="button"
-                      {...dragProps(cal, p.ev)}
-                      onClick={() => onOpen(p.ev)}
-                      className="cal-chip absolute flex flex-col overflow-hidden rounded-lg border-l-[3px] px-1.5 py-1 text-left text-[11px] leading-tight shadow-sm hover:z-10 hover:-translate-y-px"
-                      style={{
-                        top: p.top + 1,
-                        height: p.height,
-                        left: `calc(${(p.col / p.cols) * 100}% + 2px)`,
-                        width: `calc(${100 / p.cols}% - 4px)`,
-                        borderLeftColor: going ? "color-mix(in srgb, #000 18%, var(--brand-sea))" : accentOf(p.ev),
-                        ...chipStyle(going, past || !!p.ev.done, accentOf(p.ev)),
-                      }}
-                    >
-                      <span className="truncate font-semibold">{titleOf(p.ev)}</span>
-                      {p.height > 34 && (
-                        <span className={going ? "opacity-90" : "text-[var(--text-secondary)]"}>
-                          {hhmm(p.ev.startsAt)}
-                          {p.ev.endsAt ? ` – ${hhmm(p.ev.endsAt)}` : ""}
-                        </span>
-                      )}
-                      {p.height > 56 && p.ev.location && (
-                        <span className={`truncate ${going ? "opacity-90" : "text-[var(--text-muted)]"}`}>{p.ev.location}</span>
-                      )}
-                      {p.height > 72 && p.ev.going.length > 0 && (
-                        <span className="mt-auto pt-0.5">
-                          <AvatarStack people={p.ev.going} size={16} max={4} ring={going ? ACCENT : undefined} />
-                        </span>
-                      )}
-                    </button>
-                    {p.ev.kind === "task" && cal && (
+          <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+            <div
+              className={`relative grid ${gridCols}`}
+              style={{ height: 24 * HOUR_PX }}
+            >
+              <div className="relative">
+                {Array.from({ length: 23 }, (_, h) => (
+                  <span
+                    key={h}
+                    className="absolute right-2 -translate-y-1/2 text-[10px] tabular-nums text-[var(--text-muted)]"
+                    style={{ top: (h + 1) * HOUR_PX }}
+                  >
+                    {String(h + 1).padStart(2, "0")}:00
+                  </span>
+                ))}
+              </div>
+              {days.map((d) => {
+                const placed = layoutDay(byDay.get(d) ?? []);
+                return (
+                  <div
+                    key={d}
+                    {...dropProps(cal, d, (e) =>
+                      slotMinutes(e.clientY, e.currentTarget, 15),
+                    )}
+                    onClick={(e) => {
+                      // Clic en un hueco vacío (no en un bloque): nueva iniciativa a esa hora.
+                      if (e.target === e.currentTarget && cal)
+                        cal.create(
+                          d,
+                          slotMinutes(e.clientY, e.currentTarget, 30),
+                        );
+                    }}
+                    className="relative border-l border-[var(--border)]"
+                    style={{
+                      backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${HOUR_PX - 1}px, var(--gridline) ${HOUR_PX - 1}px, var(--gridline) ${HOUR_PX}px)`,
+                    }}
+                  >
+                    {d === today && (
                       <div
-                        role="separator"
-                        aria-label="Cambiar duración"
-                        title="Arrastra para cambiar la duración"
-                        className="absolute z-20 cursor-ns-resize"
+                        className="pointer-events-none absolute inset-0"
                         style={{
-                          top: p.top + 1 + p.height - 7,
-                          height: 8,
-                          left: `calc(${(p.col / p.cols) * 100}% + 2px)`,
-                          width: `calc(${100 / p.cols}% - 4px)`,
-                        }}
-                        onPointerDown={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          const el = e.currentTarget;
-                          el.setPointerCapture(e.pointerId);
-                          const startY = e.clientY;
-                          const startDur = durationOf(p.ev);
-                          let dur = startDur;
-                          const move = (m: PointerEvent) => {
-                            dur = Math.max(15, Math.round((startDur + ((m.clientY - startY) / HOUR_PX) * 60) / 15) * 15);
-                            cal.resize(p.ev, dur, false);
-                          };
-                          const up = () => {
-                            el.removeEventListener("pointermove", move);
-                            el.removeEventListener("pointerup", up);
-                            el.removeEventListener("pointercancel", up);
-                            if (dur !== startDur) cal.resize(p.ev, dur, true);
-                          };
-                          el.addEventListener("pointermove", move);
-                          el.addEventListener("pointerup", up);
-                          el.addEventListener("pointercancel", up);
+                          background: `color-mix(in srgb, ${ACCENT} 4%, transparent)`,
                         }}
                       />
                     )}
-                    </Fragment>
-                  );
-                })}
-                {d === today && nowMin !== null && (
-                  <div className="pointer-events-none absolute inset-x-0 z-20" style={{ top: (nowMin / 60) * HOUR_PX }}>
-                    <div className="relative h-[2px]" style={{ background: "var(--status-critical)" }}>
-                      <span className="absolute -left-1.5 -top-[5px] h-3 w-3 rounded-full" style={{ background: "var(--status-critical)" }} />
-                    </div>
+                    {placed.map((p) => {
+                      const going = isGoing(p.ev, me);
+                      const past = d < today;
+                      return (
+                        <Fragment key={p.ev.id}>
+                          <button
+                            type="button"
+                            {...dragProps(cal, p.ev)}
+                            onClick={() => onOpen(p.ev)}
+                            className="cal-chip absolute flex flex-col overflow-hidden rounded-lg border-l-[3px] px-1.5 py-1 text-left text-[11px] leading-tight shadow-sm hover:z-10 hover:-translate-y-px"
+                            style={{
+                              top: p.top + 1,
+                              height: p.height,
+                              left: `calc(${(p.col / p.cols) * 100}% + 2px)`,
+                              width: `calc(${100 / p.cols}% - 4px)`,
+                              borderLeftColor: going
+                                ? "color-mix(in srgb, #000 18%, var(--brand-sea))"
+                                : accentOf(p.ev),
+                              ...chipStyle(
+                                going,
+                                past || !!p.ev.done,
+                                accentOf(p.ev),
+                              ),
+                            }}
+                          >
+                            <span className="truncate font-semibold">
+                              {titleOf(p.ev)}
+                            </span>
+                            {p.height > 34 && (
+                              <span
+                                className={
+                                  going
+                                    ? "opacity-90"
+                                    : "text-[var(--text-secondary)]"
+                                }
+                              >
+                                {hhmm(p.ev.startsAt)}
+                                {p.ev.endsAt ? ` – ${hhmm(p.ev.endsAt)}` : ""}
+                              </span>
+                            )}
+                            {p.height > 56 && p.ev.location && (
+                              <span
+                                className={`truncate ${going ? "opacity-90" : "text-[var(--text-muted)]"}`}
+                              >
+                                {p.ev.location}
+                              </span>
+                            )}
+                            {p.height > 72 && p.ev.going.length > 0 && (
+                              <span className="mt-auto pt-0.5">
+                                <AvatarStack
+                                  people={p.ev.going}
+                                  size={16}
+                                  max={4}
+                                  ring={going ? ACCENT : undefined}
+                                />
+                              </span>
+                            )}
+                          </button>
+                          {p.ev.kind === "task" && cal && (
+                            <div
+                              role="separator"
+                              aria-label="Cambiar duración"
+                              title="Arrastra para cambiar la duración"
+                              className="absolute z-20 cursor-ns-resize"
+                              style={{
+                                top: p.top + 1 + p.height - 7,
+                                height: 8,
+                                left: `calc(${(p.col / p.cols) * 100}% + 2px)`,
+                                width: `calc(${100 / p.cols}% - 4px)`,
+                              }}
+                              onPointerDown={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                const el = e.currentTarget;
+                                el.setPointerCapture(e.pointerId);
+                                const startY = e.clientY;
+                                const startDur = durationOf(p.ev);
+                                let dur = startDur;
+                                const move = (m: PointerEvent) => {
+                                  dur = Math.max(
+                                    15,
+                                    Math.round(
+                                      (startDur +
+                                        ((m.clientY - startY) / HOUR_PX) * 60) /
+                                        15,
+                                    ) * 15,
+                                  );
+                                  cal.resize(p.ev, dur, false);
+                                };
+                                const up = () => {
+                                  el.removeEventListener("pointermove", move);
+                                  el.removeEventListener("pointerup", up);
+                                  el.removeEventListener("pointercancel", up);
+                                  if (dur !== startDur)
+                                    cal.resize(p.ev, dur, true);
+                                };
+                                el.addEventListener("pointermove", move);
+                                el.addEventListener("pointerup", up);
+                                el.addEventListener("pointercancel", up);
+                              }}
+                            />
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                    {d === today && nowMin !== null && (
+                      <div
+                        className="pointer-events-none absolute inset-x-0 z-20"
+                        style={{ top: (nowMin / 60) * HOUR_PX }}
+                      >
+                        <div
+                          className="relative h-[2px]"
+                          style={{ background: "var(--status-critical)" }}
+                        >
+                          <span
+                            className="absolute -left-1.5 -top-[5px] h-3 w-3 rounded-full"
+                            style={{ background: "var(--status-critical)" }}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            );
-          })}
+                );
+              })}
+            </div>
+          </div>
         </div>
-      </div>
-      </div>
       </div>
     </div>
   );
@@ -1300,11 +1770,15 @@ function AgendaView({
         </div>
       )}
       {groups.map((g) => (
-        <div key={g.day} className="flex gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0 sm:gap-5">
+        <div
+          key={g.day}
+          className="flex gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0 sm:gap-5"
+        >
           <div className="flex w-20 shrink-0 items-start gap-2 pt-0.5 sm:w-28">
             <DayNumber day={g.day} today={today} size={30} />
             <span className="pt-1.5 text-[11px] font-semibold uppercase text-[var(--text-muted)]">
-              {MONTHS[monthIndex(g.day)].slice(0, 3)}, {WEEKDAYS_SHORT[weekday(g.day)]}
+              {MONTHS[monthIndex(g.day)].slice(0, 3)},{" "}
+              {WEEKDAYS_SHORT[weekday(g.day)]}
             </span>
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -1317,12 +1791,28 @@ function AgendaView({
                   onClick={() => onOpen(ev)}
                   className="flex min-w-0 items-center gap-3 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-[var(--row-hover)]"
                 >
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: accentOf(ev), boxShadow: going ? `0 0 0 3px color-mix(in srgb, ${ACCENT} 25%, transparent)` : undefined }} />
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{
+                      background: accentOf(ev),
+                      boxShadow: going
+                        ? `0 0 0 3px color-mix(in srgb, ${ACCENT} 25%, transparent)`
+                        : undefined,
+                    }}
+                  />
                   <span className="w-24 shrink-0 text-xs tabular-nums text-[var(--text-secondary)]">
-                    {ev.allDay ? "Todo el día" : `${hhmm(ev.startsAt)}${ev.endsAt ? ` – ${hhmm(ev.endsAt)}` : ""}`}
+                    {ev.allDay
+                      ? "Todo el día"
+                      : `${hhmm(ev.startsAt)}${ev.endsAt ? ` – ${hhmm(ev.endsAt)}` : ""}`}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--text-primary)]">{titleOf(ev)}</span>
-                  {ev.location && <span className="hidden max-w-[30%] truncate text-xs text-[var(--text-muted)] md:block">{ev.location}</span>}
+                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--text-primary)]">
+                    {titleOf(ev)}
+                  </span>
+                  {ev.location && (
+                    <span className="hidden max-w-[30%] truncate text-xs text-[var(--text-muted)] md:block">
+                      {ev.location}
+                    </span>
+                  )}
                   {ev.going.length > 0 && <AvatarStack people={ev.going} />}
                 </button>
               );
@@ -1335,12 +1825,29 @@ function AgendaView({
 }
 
 // --- Personas ---
-function Avatar({ p, size = 24, ring }: { p: CalendarPerson; size?: number; ring?: string }) {
+function Avatar({
+  p,
+  size = 24,
+  ring,
+}: {
+  p: CalendarPerson;
+  size?: number;
+  ring?: string;
+}) {
   const label = p.name ?? p.email;
   if (p.avatarUrl) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={p.avatarUrl} alt={label} title={label} width={size} height={size} referrerPolicy="no-referrer" className="shrink-0 rounded-full" style={{ boxShadow: `0 0 0 1.5px ${ring ?? "var(--surface-1)"}` }} />
+      <img
+        src={p.avatarUrl}
+        alt={label}
+        title={label}
+        width={size}
+        height={size}
+        referrerPolicy="no-referrer"
+        className="shrink-0 rounded-full"
+        style={{ boxShadow: `0 0 0 1.5px ${ring ?? "var(--surface-1)"}` }}
+      />
     );
   }
   const initials = label
@@ -1357,7 +1864,8 @@ function Avatar({ p, size = 24, ring }: { p: CalendarPerson; size?: number; ring
         width: size,
         height: size,
         fontSize: Math.max(7, size * 0.42),
-        background: "color-mix(in srgb, var(--brand-sea) 16%, var(--surface-1))",
+        background:
+          "color-mix(in srgb, var(--brand-sea) 16%, var(--surface-1))",
         color: "var(--brand-sea)",
         boxShadow: `0 0 0 1.5px ${ring ?? "var(--surface-1)"}`,
       }}
@@ -1379,7 +1887,10 @@ function AvatarStack({
   ring?: string;
 }) {
   return (
-    <span className="flex shrink-0" title={`Van: ${people.map((p) => p.name ?? p.email).join(", ")}`}>
+    <span
+      className="flex shrink-0"
+      title={`Van: ${people.map((p) => p.name ?? p.email).join(", ")}`}
+    >
       {people.slice(0, max).map((p, i) => (
         <span key={p.id} style={{ marginLeft: i ? -size * 0.3 : 0 }}>
           <Avatar p={p} size={size} ring={ring} />
@@ -1388,7 +1899,13 @@ function AvatarStack({
       {people.length > max && (
         <span
           className="grid place-items-center rounded-full bg-[var(--surface-1)] font-bold text-[var(--text-secondary)]"
-          style={{ width: size, height: size, fontSize: Math.max(7, size * 0.4), marginLeft: -size * 0.3, boxShadow: `0 0 0 1.5px ${ring ?? "var(--surface-1)"}` }}
+          style={{
+            width: size,
+            height: size,
+            fontSize: Math.max(7, size * 0.4),
+            marginLeft: -size * 0.3,
+            boxShadow: `0 0 0 1.5px ${ring ?? "var(--surface-1)"}`,
+          }}
         >
           +{people.length - max}
         </span>
@@ -1397,17 +1914,31 @@ function AvatarStack({
   );
 }
 
-function PeopleRow({ label, people, tone }: { label: string; people: CalendarPerson[]; tone: string }) {
+function PeopleRow({
+  label,
+  people,
+  tone,
+}: {
+  label: string;
+  people: CalendarPerson[];
+  tone: string;
+}) {
   if (people.length === 0) return null;
   return (
     <div className="flex flex-col gap-1.5">
       <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-        <span className="h-1.5 w-1.5 rounded-full" style={{ background: tone }} />
+        <span
+          className="h-1.5 w-1.5 rounded-full"
+          style={{ background: tone }}
+        />
         {label} · {people.length}
       </span>
       <div className="flex flex-wrap gap-1.5">
         {people.map((p) => (
-          <span key={p.id} className="flex items-center gap-1.5 rounded-full bg-[var(--pill-neutral-bg)] py-0.5 pl-0.5 pr-2.5 text-xs font-medium text-[var(--text-primary)]">
+          <span
+            key={p.id}
+            className="flex items-center gap-1.5 rounded-full bg-[var(--pill-neutral-bg)] py-0.5 pl-0.5 pr-2.5 text-xs font-medium text-[var(--text-primary)]"
+          >
             <Avatar p={p} size={20} />
             {p.name?.split(" ")[0] ?? p.email}
           </span>
@@ -1444,37 +1975,67 @@ function EventDialog({
   }, [onClose]);
 
   const going = isGoing(ev, me);
-  const notGoing = ev.notGoing.some((p) => p.email.toLowerCase() === me.toLowerCase());
+  const notGoing = ev.notGoing.some(
+    (p) => p.email.toLowerCase() === me.toLowerCase(),
+  );
   const past = eventDays(ev).at(-1)! < today;
   const otherTz = ev.eventTz && ev.eventTz !== "Europe/Madrid";
 
   return createPortal(
-    <div className="modal-backdrop fixed inset-0 z-[200] grid place-items-center p-4" onClick={onClose}>
-      <div className="modal-panel flex max-h-[88vh] w-full max-w-md flex-col gap-4 overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="modal-backdrop fixed inset-0 z-[200] grid place-items-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="modal-panel flex max-h-[88vh] w-full max-w-md flex-col gap-4 overflow-y-auto p-6"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-start gap-3">
-          <span className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded" style={{ background: ACCENT }} />
+          <span
+            className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded"
+            style={{ background: ACCENT }}
+          />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <h3 className="text-xl font-semibold leading-tight text-[var(--text-primary)]">{ev.title}</h3>
+            <h3 className="text-xl font-semibold leading-tight text-[var(--text-primary)]">
+              {ev.title}
+            </h3>
             <p className="text-sm text-[var(--text-secondary)]">
               {whenLabel(ev)}
               {otherTz ? " (hora de Madrid)" : ""}
             </p>
           </div>
-          <button type="button" aria-label="Cerrar" onClick={onClose} className="-mr-2 -mt-2 grid h-8 w-8 shrink-0 place-items-center rounded-full text-[var(--text-muted)] hover:bg-[var(--row-hover)]">
+          <button
+            type="button"
+            aria-label="Cerrar"
+            onClick={onClose}
+            className="-mr-2 -mt-2 grid h-8 w-8 shrink-0 place-items-center rounded-full text-[var(--text-muted)] hover:bg-[var(--row-hover)]"
+          >
             ✕
           </button>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
           {going && (
-            <span className="rounded-full px-2.5 py-0.5 text-[11px] font-bold" style={{ background: `color-mix(in srgb, ${ACCENT} 14%, transparent)`, color: ACCENT }}>
+            <span
+              className="rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+              style={{
+                background: `color-mix(in srgb, ${ACCENT} 14%, transparent)`,
+                color: ACCENT,
+              }}
+            >
               Vas
             </span>
           )}
-          {past && <span className="rounded-full bg-[var(--pill-neutral-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--text-muted)]">Ya pasó</span>}
+          {past && (
+            <span className="rounded-full bg-[var(--pill-neutral-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--text-muted)]">
+              Ya pasó
+            </span>
+          )}
           {ev.source && (
             <span className="rounded-full bg-[var(--pill-neutral-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--text-secondary)]">
-              {ev.source === "exa" ? "Encontrado por el agente" : "Enviado a events@"}
+              {ev.source === "exa"
+                ? "Encontrado por el agente"
+                : "Enviado a events@"}
             </span>
           )}
         </div>
@@ -1493,7 +2054,13 @@ function EventDialog({
               </a>
             )}
             {ev.url && (
-              <a href={ev.url} target="_blank" rel="noreferrer" className="flex items-start gap-2 font-semibold hover:underline" style={{ color: ACCENT }}>
+              <a
+                href={ev.url}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-start gap-2 font-semibold hover:underline"
+                style={{ color: ACCENT }}
+              >
                 <span aria-hidden>🔗</span>
                 Más info / registro
               </a>
@@ -1501,22 +2068,38 @@ function EventDialog({
           </div>
         )}
 
-        {ev.description && <p className="whitespace-pre-line text-sm leading-relaxed text-[var(--text-secondary)]">{ev.description}</p>}
+        {ev.description && (
+          <p className="whitespace-pre-line text-sm leading-relaxed text-[var(--text-secondary)]">
+            {ev.description}
+          </p>
+        )}
 
         <div className="flex flex-col gap-3 rounded-2xl bg-[var(--row-alt)] p-3">
           <PeopleRow label="Van" people={ev.going} tone="var(--status-good)" />
           {/* 2026-12-02 (Carlos): el agente de eventos ya no "sugiere": asigna solo cuando está muy claro y avisa por privado. */}
-          <PeopleRow label="Asignado a" people={ev.suggested} tone="var(--brand-sun)" />
-          <PeopleRow label="No van" people={ev.notGoing} tone="var(--text-muted)" />
+          <PeopleRow
+            label="Asignado a"
+            people={ev.suggested}
+            tone="var(--brand-sun)"
+          />
+          <PeopleRow
+            label="No van"
+            people={ev.notGoing}
+            tone="var(--text-muted)"
+          />
           {ev.going.length + ev.suggested.length + ev.notGoing.length === 0 && (
-            <p className="text-xs text-[var(--text-muted)]">Nadie ha respondido todavía.</p>
+            <p className="text-xs text-[var(--text-muted)]">
+              Nadie ha respondido todavía.
+            </p>
           )}
         </div>
 
         {!past && (
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center gap-3">
-              <span className="text-sm font-semibold text-[var(--text-primary)]">¿Vas?</span>
+              <span className="text-sm font-semibold text-[var(--text-primary)]">
+                ¿Vas?
+              </span>
               <div className="flex items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-1)] p-0.5 shadow-sm">
                 {(
                   [
@@ -1535,7 +2118,10 @@ function EventDialog({
                       on
                         ? value === "voy"
                           ? { background: ACCENT, color: "#fff" }
-                          : { background: "var(--pill-neutral-bg)", color: "var(--text-primary)" }
+                          : {
+                              background: "var(--pill-neutral-bg)",
+                              color: "var(--text-primary)",
+                            }
                         : { color: "var(--text-muted)" }
                     }
                   >
@@ -1543,12 +2129,20 @@ function EventDialog({
                   </button>
                 ))}
               </div>
-              {saving && <span className="text-xs text-[var(--text-muted)]">Guardando…</span>}
+              {saving && (
+                <span className="text-xs text-[var(--text-muted)]">
+                  Guardando…
+                </span>
+              )}
             </div>
             {error ? (
-              <p className="text-xs font-semibold text-[var(--status-critical)]">{error}</p>
+              <p className="text-xs font-semibold text-[var(--status-critical)]">
+                {error}
+              </p>
             ) : going ? (
-              <p className="text-xs text-[var(--text-muted)]">Te llega la invitación de Google Calendar en un minuto.</p>
+              <p className="text-xs text-[var(--text-muted)]">
+                Te llega la invitación de Google Calendar en un minuto.
+              </p>
             ) : null}
           </div>
         )}
@@ -1582,7 +2176,19 @@ function EventDialog({
 }
 
 /** Iniciativa o proyecto: solo lectura; se editan en /proyectos. */
-function WorkDialog({ ev, today, onToggle, onUnschedule, onClose }: { ev: CalendarEvent; today: DayKey; onToggle: () => void; onUnschedule: () => void; onClose: () => void }) {
+function WorkDialog({
+  ev,
+  today,
+  onToggle,
+  onUnschedule,
+  onClose,
+}: {
+  ev: CalendarEvent;
+  today: DayKey;
+  onToggle: () => void;
+  onUnschedule: () => void;
+  onClose: () => void;
+}) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
@@ -1596,40 +2202,94 @@ function WorkDialog({ ev, today, onToggle, onUnschedule, onClose }: { ev: Calend
   const accent = accentOf(ev);
   const late = isTask && !ev.done && eventDays(ev).at(-1)! < today;
   return createPortal(
-    <div className="modal-backdrop fixed inset-0 z-[200] grid place-items-center p-4" onClick={onClose}>
-      <div className="modal-panel flex max-h-[88vh] w-full max-w-md flex-col gap-4 overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="modal-backdrop fixed inset-0 z-[200] grid place-items-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="modal-panel flex max-h-[88vh] w-full max-w-md flex-col gap-4 overflow-y-auto p-6"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-start gap-3">
-          <span className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded" style={{ background: accent }} />
+          <span
+            className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded"
+            style={{ background: accent }}
+          />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">{isTask ? "Iniciativa" : isMeeting ? "Tu calendario" : "Proyecto"}</p>
-            <h3 className="text-xl font-semibold leading-tight text-[var(--text-primary)]">{ev.title}</h3>
-            <p className="text-sm text-[var(--text-secondary)]">{whenLabel(ev)}</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              {isTask ? "Iniciativa" : isMeeting ? "Tu calendario" : "Proyecto"}
+            </p>
+            <h3 className="text-xl font-semibold leading-tight text-[var(--text-primary)]">
+              {ev.title}
+            </h3>
+            <p className="text-sm text-[var(--text-secondary)]">
+              {whenLabel(ev)}
+            </p>
           </div>
-          <button type="button" aria-label="Cerrar" onClick={onClose} className="-mr-2 -mt-2 grid h-8 w-8 shrink-0 place-items-center rounded-full text-[var(--text-muted)] hover:bg-[var(--row-hover)]">
+          <button
+            type="button"
+            aria-label="Cerrar"
+            onClick={onClose}
+            className="-mr-2 -mt-2 grid h-8 w-8 shrink-0 place-items-center rounded-full text-[var(--text-muted)] hover:bg-[var(--row-hover)]"
+          >
             ✕
           </button>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {isTask && (
-            <span className="rounded-full bg-[var(--pill-neutral-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--text-secondary)]">{ev.done ? "Hecha" : "Pendiente"}</span>
+            <span className="rounded-full bg-[var(--pill-neutral-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--text-secondary)]">
+              {ev.done ? "Hecha" : "Pendiente"}
+            </span>
           )}
-          {late && <span className="rounded-full px-2.5 py-0.5 text-[11px] font-bold" style={{ background: "color-mix(in srgb, var(--status-critical) 14%, transparent)", color: "var(--status-critical)" }}>Vencida</span>}
+          {late && (
+            <span
+              className="rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+              style={{
+                background:
+                  "color-mix(in srgb, var(--status-critical) 14%, transparent)",
+                color: "var(--status-critical)",
+              }}
+            >
+              Vencida
+            </span>
+          )}
         </div>
         <div className="flex flex-col gap-1.5 text-sm text-[var(--text-primary)]">
-          {isTask && ev.projectTitle && <p><span className="text-[var(--text-muted)]">Proyecto: </span>{ev.projectTitle}</p>}
+          {isTask && ev.projectTitle && (
+            <p>
+              <span className="text-[var(--text-muted)]">Proyecto: </span>
+              {ev.projectTitle}
+            </p>
+          )}
           {isMeeting ? (
-            ev.location && <p><span className="text-[var(--text-muted)]">Dónde: </span>{ev.location}</p>
+            ev.location && (
+              <p>
+                <span className="text-[var(--text-muted)]">Dónde: </span>
+                {ev.location}
+              </p>
+            )
           ) : (
-            <p><span className="text-[var(--text-muted)]">Responsable: </span>{ev.ownerName ?? "Sin asignar"}</p>
+            <p>
+              <span className="text-[var(--text-muted)]">Responsable: </span>
+              {ev.ownerName ?? "Sin asignar"}
+            </p>
           )}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           {isTask && (
             <>
-              <button type="button" onClick={onToggle} className="mr-auto rounded-full border border-[var(--border)] px-3.5 py-1.5 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--row-hover)]">
+              <button
+                type="button"
+                onClick={onToggle}
+                className="mr-auto rounded-full border border-[var(--border)] px-3.5 py-1.5 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--row-hover)]"
+              >
                 {ev.done ? "Marcar como pendiente" : "Marcar como hecha"}
               </button>
-              <button type="button" onClick={onUnschedule} className="rounded-full px-3.5 py-1.5 text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--row-hover)]">
+              <button
+                type="button"
+                onClick={onUnschedule}
+                className="rounded-full px-3.5 py-1.5 text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--row-hover)]"
+              >
                 Quitar fecha
               </button>
             </>
@@ -1637,22 +2297,45 @@ function WorkDialog({ ev, today, onToggle, onUnschedule, onClose }: { ev: Calend
           {isMeeting ? (
             <>
               {ev.url && (
-                <a href={ev.url} target="_blank" rel="noreferrer" className="mr-auto rounded-full border border-[var(--border)] px-3.5 py-1.5 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--row-hover)]">
+                <a
+                  href={ev.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mr-auto rounded-full border border-[var(--border)] px-3.5 py-1.5 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--row-hover)]"
+                >
                   Unirse
                 </a>
               )}
               {ev.googleUrl && (
-                <a href={ev.googleUrl} target="_blank" rel="noreferrer" className="rounded-full px-3.5 py-1.5 text-sm font-semibold" style={{ background: `color-mix(in srgb, ${accent} 18%, transparent)`, color: "var(--text-primary)" }}>
+                <a
+                  href={ev.googleUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-full px-3.5 py-1.5 text-sm font-semibold"
+                  style={{
+                    background: `color-mix(in srgb, ${accent} 18%, transparent)`,
+                    color: "var(--text-primary)",
+                  }}
+                >
                   Abrir en Google Calendar
                 </a>
               )}
             </>
           ) : ev.projectId ? (
-            <Link href={`/proyectos?abrir=${ev.projectId}`} className="rounded-full px-3.5 py-1.5 text-sm font-semibold" style={{ background: `color-mix(in srgb, ${accent} 18%, transparent)`, color: "var(--text-primary)" }}>
+            <Link
+              href={`/proyectos?abrir=${ev.projectId}`}
+              className="rounded-full px-3.5 py-1.5 text-sm font-semibold"
+              style={{
+                background: `color-mix(in srgb, ${accent} 18%, transparent)`,
+                color: "var(--text-primary)",
+              }}
+            >
               Abrir proyecto
             </Link>
           ) : (
-            <span className="text-xs text-[var(--text-muted)]">Tarea sin proyecto</span>
+            <span className="text-xs text-[var(--text-muted)]">
+              Tarea sin proyecto
+            </span>
           )}
         </div>
       </div>

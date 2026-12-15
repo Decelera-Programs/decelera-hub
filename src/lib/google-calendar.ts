@@ -99,6 +99,16 @@ async function accessToken(memberId: string): Promise<string | null> {
   return t.access_token;
 }
 
+/** Ids de Google de los eventos del equipo (hub.events, los que crea Shakira). */
+async function teamEventGoogleIds(): Promise<Set<string>> {
+  const { data } = await hubDb
+    .from("events")
+    .select("google_event_id")
+    .not("google_event_id", "is", null)
+    .limit(5000);
+  return new Set((data ?? []).map((r) => r.google_event_id as string));
+}
+
 type GEvent = {
   id: string;
   status?: string;
@@ -209,7 +219,11 @@ export async function getMyMeetings(
       };
     }
     const json = (await res.json()) as { items?: GEvent[] };
+    // Los eventos de Shakira a los que dices "Voy" te llegan como invitación con el MISMO id de Google: ya salen
+    // como evento (azul), así que no se repiten como reunión (Carlos 2026-12-15).
+    const teamIds = await teamEventGoogleIds();
     const events = (json.items ?? [])
+      .filter((e) => !teamIds.has(e.id.split("_")[0]))
       .map(toCalendarEvent)
       .filter((x): x is CalendarEvent => x !== null);
     return { enabled: true, connected: true, events };

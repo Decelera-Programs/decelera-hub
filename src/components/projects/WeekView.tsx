@@ -69,7 +69,7 @@ function shortDate(d: Date): string {
 }
 
 const NO_MEETINGS: CalendarEvent[] = [];
-const MEETING = "#64748b";
+const MEETING = "#8b5cf6"; // mismo violeta que las reuniones en /calendario
 
 /** Día (yyyy-mm-dd, hora de Madrid) en que cae cada reunión; las de varios días, en todos. */
 function meetingDays(m: CalendarEvent): string[] {
