@@ -8,6 +8,7 @@
  *   las que no tienen responsable en proyectos de los que es encargada. Proyectos terminados fuera.
  * - Izquierda: pendientes sin fecha, agrupadas por proyecto (prioridad alta → baja). Derecha: lunes a viernes
  *   (fin de semana solo si hay algo). Arrastrar a un día pone `due_date`; arrastrar a la izquierda la quita.
+ * - Dentro de cada día, atrasadas y "Más adelante" también se agrupa por proyecto (Carlos 2026-12-15).
  * - Usa la misma `due_date` que /calendario, así que lo planificado aquí aparece también allí. Sin tablas nuevas.
  */
 import { useMemo, useState } from "react";
@@ -46,6 +47,19 @@ function mondayOf(d: Date): Date {
   x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
   return x;
 }
+/** Agrupa por proyecto (prioridad alta → baja) conservando el orden de las iniciativas dentro de cada grupo. */
+function groupByProject(list: Item[]): { project: Project; items: Item[] }[] {
+  const groups = new Map<string, { project: Project; items: Item[] }>();
+  for (const x of list) {
+    const g = groups.get(x.project.id) ?? { project: x.project, items: [] };
+    g.items.push(x);
+    groups.set(x.project.id, g);
+  }
+  return [...groups.values()].sort((a, b) =>
+    byProjectPriority(a.project, b.project),
+  );
+}
+
 function shortDate(d: Date): string {
   return d.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
 }
@@ -197,6 +211,35 @@ export function WeekView({
     />
   );
 
+  /** Bloque de un proyecto (cabecera + sus iniciativas), para días, atrasadas y "Más adelante". */
+  const projectGroup = (
+    g: { project: Project; items: Item[] },
+    opts: { showDate?: boolean } = {},
+  ) => (
+    <div key={g.project.id}>
+      <button
+        type="button"
+        onClick={() => onOpen(g.project.id)}
+        title="Abrir el proyecto"
+        className="flex w-full items-center gap-1.5 rounded-md px-1 py-0.5 text-left hover:bg-[var(--row-hover)]"
+      >
+        <span
+          aria-hidden
+          className="h-2 w-2 shrink-0 rounded-full"
+          style={{ background: PRIORITY_COLOR[g.project.priority] }}
+        />
+        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-[var(--text-secondary)]">
+          {g.project.title}
+        </span>
+      </button>
+      <div className="mt-1 space-y-1">
+        {g.items.map((x) =>
+          card(x, { showProject: false, showDate: opts.showDate }),
+        )}
+      </div>
+    </div>
+  );
+
   const isThisWeek = iso(weekStart) === iso(mondayOf(today));
 
   return (
@@ -337,9 +380,9 @@ export function WeekView({
                 <p className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                   Más adelante
                 </p>
-                <div className="space-y-1">
-                  {later.map((x) =>
-                    card(x, { showProject: true, showDate: true }),
+                <div className="space-y-2">
+                  {groupByProject(later).map((g) =>
+                    projectGroup(g, { showDate: true }),
                   )}
                 </div>
               </div>
@@ -363,10 +406,10 @@ export function WeekView({
               >
                 Atrasadas · {overdue.length}
               </h3>
-              <div className="flex flex-wrap gap-1.5">
-                {overdue.map((x) => (
-                  <div key={x.task.id} className="w-[240px]">
-                    {card(x, { showProject: true, showDate: true })}
+              <div className="flex flex-wrap items-start gap-3">
+                {groupByProject(overdue).map((g) => (
+                  <div key={g.project.id} className="w-[240px]">
+                    {projectGroup(g, { showDate: true })}
                   </div>
                 ))}
               </div>
@@ -413,8 +456,8 @@ export function WeekView({
                       {pending || ""}
                     </span>
                   </header>
-                  <div className="flex-1 space-y-1 overflow-y-auto p-2">
-                    {dayItems.map((x) => card(x, { showProject: true }))}
+                  <div className="flex-1 space-y-2.5 overflow-y-auto p-2">
+                    {groupByProject(dayItems).map((g) => projectGroup(g))}
                     {dayItems.length === 0 && (
                       <p className="px-1 py-2 text-[11px] text-[var(--text-muted)]">
                         Suelta aquí
