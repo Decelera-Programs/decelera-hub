@@ -11,6 +11,7 @@
  * piezas que faltan marcadas (`pending`: flecha discontinua y "falta").
  * 2026-12-14 (Carlos): entra Limpieza CRM (crm-cleanup), ya definitiva.
  * 2026-12-15 (Carlos): entra Tareas (tasks): el equipo apunta sus tareas escribiendo a Maru.
+ * 2026-12-15 (Carlos): entra Diario (diario): piloto con Carlos; lee calendario, canales de Slack y commits.
  */
 
 export type MapAgentId =
@@ -21,7 +22,8 @@ export type MapAgentId =
   | "dm-router"
   | "maru-outbound"
   | "crm-cleanup"
-  | "tasks";
+  | "tasks"
+  | "diario";
 
 export const MAP_AGENTS: {
   id: MapAgentId;
@@ -78,6 +80,13 @@ export const MAP_AGENTS: {
     emoji: "✅",
     color: "#3f7d20",
     what: "El equipo apunta, mueve y cierra sus tareas escribiendo a Maru; quedan en el Brain (Proyectos, Semana y Calendario).",
+  },
+  {
+    id: "diario",
+    label: "Diario",
+    emoji: "📓",
+    color: "#5b6b8c",
+    what: "Cada tarde lee el día de cada persona (calendario, canales de Slack, commits), lo apunta en su diario y actualiza sus proyectos e iniciativas; lo dudoso lo pregunta por privado. Piloto con Carlos.",
   },
   {
     id: "maru-outbound",
@@ -401,6 +410,50 @@ export const MAP_FLOWS: MapFlow[] = [
     label: "Apunta, mueve y cierra tareas del equipo",
     when: "al escribirle",
     eventTypes: ["task_created", "task_moved", "task_done", "task_reopened"],
+  },
+  // Diario (diario, 2026-12-15, piloto con Carlos)
+  {
+    id: "d-cal",
+    agent: "diario",
+    from: "gcal",
+    to: "supabase",
+    label: "Reuniones del día → diario",
+    when: "L-V 19:00",
+    eventTypes: ["diary_entries_added"],
+  },
+  {
+    id: "d-slack",
+    agent: "diario",
+    from: "slack",
+    to: "supabase",
+    label: "Canales de Slack → diario",
+    when: "L-V 19:00",
+  },
+  {
+    id: "d-git",
+    agent: "diario",
+    from: "github",
+    to: "supabase",
+    label: "Commits → diario",
+    when: "L-V 19:00",
+  },
+  {
+    id: "d-ask",
+    agent: "diario",
+    from: "supabase",
+    to: "slack-dm",
+    label: "Lo dudoso, por privado con Aprobar/Rechazar",
+    when: "L-V 19:00",
+    eventTypes: ["diary_change_proposed", "diary_summary_sent"],
+  },
+  {
+    id: "d-apply",
+    agent: "diario",
+    from: "slack-dm",
+    to: "supabase",
+    label: "Actualiza proyectos e iniciativas",
+    when: "al aprobar",
+    eventTypes: ["diary_change_applied", "diary_change_rejected"],
   },
   // Facturas
   {

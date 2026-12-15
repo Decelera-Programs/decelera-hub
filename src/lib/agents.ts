@@ -150,6 +150,17 @@ export const KNOWN_AGENTS: {
     vpsPath: "/home/maru/.openclaw/agents/tasks",
   },
   {
+    id: "diario",
+    label: "Diario",
+    emoji: "📓",
+    description:
+      "Cada tarde (L-V, 19:00) lee el día de cada persona que lo tiene activado (su calendario, los canales de " +
+      "Slack donde está el bot y sus commits; nunca privados), apunta en su diario lo que hizo, decidió o prometió y lo " +
+      "cruza con sus proyectos e iniciativas. Lo dudoso se lo pregunta por privado con Aprobar/Rechazar; solo toca " +
+      "lo de esa persona y como mucho 10 cambios al día. Piloto con Carlos (2026-12-15); un agente para todo el equipo.",
+    vpsPath: "/home/maru/.openclaw/agents/diario",
+  },
+  {
     id: "maru-outbound",
     label: "Maru 2.0 (outbound)",
     emoji: "🎯",
@@ -204,6 +215,11 @@ export const EVENT_LABEL: Record<string, string> = {
   task_moved: "Tarea movida de día",
   task_done: "Tarea marcada como hecha",
   task_reopened: "Tarea reabierta",
+  diary_entries_added: "Día apuntado en el diario",
+  diary_change_proposed: "Cambio propuesto (para aprobar)",
+  diary_change_applied: "Cambio aplicado en un proyecto o iniciativa",
+  diary_change_rejected: "Cambio rechazado",
+  diary_summary_sent: "Resumen del día enviado",
   maru_sourced: "Founder encontrado",
   maru_discarded: "Founder descartado (no encaja)",
   maru_duplicate: "Founder ya estaba en Attio o contactado",
@@ -262,6 +278,11 @@ export const EVENT_ICON: Record<string, string> = {
   task_moved: "📆",
   task_done: "✅",
   task_reopened: "↩️",
+  diary_entries_added: "📓",
+  diary_change_proposed: "📝",
+  diary_change_applied: "✅",
+  diary_change_rejected: "🚫",
+  diary_summary_sent: "💬",
   maru_sourced: "🔎",
   maru_discarded: "🗑️",
   maru_duplicate: "🔁",
@@ -814,6 +835,22 @@ export const AGENT_FLOWS: Record<
       { from: "dm", to: "created" },
       { from: "dm", to: "moved" },
       { from: "dm", to: "done" },
+    ],
+  },
+  diario: {
+    nodes: [
+      { id: "sources", label: "Calendario, Slack y commits", icon: "📥", tone: "neutral", eventTypes: [], col: 0, row: 1 },
+      { id: "entries", label: "Diario del día", icon: "📓", tone: "info", eventTypes: ["diary_entries_added"], col: 1, row: 1 },
+      { id: "proposed", label: "Pregunta por privado", icon: "📝", tone: "info", eventTypes: ["diary_change_proposed", "diary_summary_sent"], col: 2, row: 0 },
+      { id: "applied", label: "Proyecto o iniciativa actualizada", icon: "✅", tone: "success", eventTypes: ["diary_change_applied"], col: 3, row: 1 },
+      { id: "rejected", label: "Rechazado", icon: "🚫", tone: "neutral", eventTypes: ["diary_change_rejected"], col: 3, row: 2 },
+    ],
+    edges: [
+      { from: "sources", to: "entries" },
+      { from: "entries", to: "proposed" },
+      { from: "entries", to: "applied" },
+      { from: "proposed", to: "applied" },
+      { from: "proposed", to: "rejected" },
     ],
   },
   "maru-outbound": {

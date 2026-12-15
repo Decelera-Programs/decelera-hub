@@ -18,7 +18,9 @@ const { auth } = NextAuth({
 
 /** Rutas que se pueden abrir sin sesión. Añade aquí SOLO lo que de verdad tenga que ser público. */
 const PUBLIC_PATHS = ["/login", "/no-access"];
-const PUBLIC_PREFIXES = ["/api/auth/"];
+// /api/agent/ (2026-12-15, agente diario): sin sesión, pero cada ruta exige la FIRMA Ed25519 del agente del VPS
+// (ver src/app/api/agent/diario/calendar/route.ts). Una ruta nueva aquí debe comprobar esa firma.
+const PUBLIC_PREFIXES = ["/api/auth/", "/api/agent/"];
 
 export default auth((req) => {
   const { pathname, search } = req.nextUrl;

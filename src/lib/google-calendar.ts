@@ -120,7 +120,8 @@ type GEvent = {
   eventType?: string;
   start?: { date?: string; dateTime?: string };
   end?: { date?: string; dateTime?: string };
-  attendees?: { self?: boolean; responseStatus?: string }[];
+  attendees?: { email?: string; self?: boolean; responseStatus?: string }[];
+  organizer?: { email?: string };
 };
 
 function dayBefore(iso: string): string {
@@ -236,4 +237,68 @@ export async function getMyMeetings(
       error: "No se pudo leer tu calendario",
     };
   }
+}
+
+/** Evento del calendario tal como lo necesita el agente diario: sin descripción larga ni datos de más. */
+export type AgentCalendarEvent = {
+  id: string;
+  title: string;
+  start: string | null;
+  end: string | null;
+  allDay: boolean;
+  attendees: string[];
+  organizer: string | null;
+  description: string | null;
+  url: string | null;
+};
+
+/**
+ * Reuniones de una persona entre `from` y `to` (ISO), para el agente diario (Carlos 2026-12-15). Solo la llama
+ * /api/agent/diario/calendar tras comprobar la firma del agente. `null` si la persona no ha conectado su calendario.
+ */
+export async function getMeetingsForAgent(
+  memberId: string,
+  from: string,
+  to: string,
+): Promise<AgentCalendarEvent[] | null> {
+  if (!calendarEnabled()) return null;
+  const token = await accessToken(memberId);
+  if (!token) return null;
+  const u = new URL(EVENTS_URL);
+  u.searchParams.set("timeMin", from);
+  u.searchParams.set("timeMax", to);
+  u.searchParams.set("singleEvents", "true");
+  u.searchParams.set("orderBy", "startTime");
+  u.searchParams.set("maxResults", "500");
+  const res = await fetch(u, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Google Calendar respondió ${res.status}`);
+  const json = (await res.json()) as {
+    items?: GEvent[];
+  };
+  return (json.items ?? [])
+    .filter(
+      (e) =>
+        e.status !== "cancelled" &&
+        e.eventType !== "workingLocation" &&
+        !e.attendees?.some((a) => a.self && a.responseStatus === "declined"),
+    )
+    .map((e) => ({
+      id: e.id,
+      title: e.summary || "(Sin título)",
+      start: e.start?.dateTime ?? e.start?.date ?? null,
+      end: e.end?.dateTime ?? e.end?.date ?? null,
+      allDay: !e.start?.dateTime,
+      attendees: (e.attendees ?? [])
+        .filter((a) => !a.self && a.email)
+        .map((a) => a.email as string)
+        .slice(0, 30),
+      organizer: e.organizer?.email ?? null,
+      description: e.description
+        ? e.description.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 600)
+        : null,
+      url: e.htmlLink ?? null,
+    }));
 }
