@@ -10,6 +10,7 @@
  *   (fin de semana solo si hay algo). Arrastrar a un día pone `due_date`; arrastrar a la izquierda la quita.
  * - Se abre en "Hoy"; "Semana" a un clic (Carlos 2026-12-15).
  * - Dentro de cada día, atrasadas y "Más adelante" también se agrupa por proyecto (Carlos 2026-12-15).
+ * - Tarjetas redondeadas y con sombra suave (Carlos 2026-12-15: "más redondas, más modernete").
  * - Reuniones del Google Calendar de quien mira arriba de cada día (solo en su propia semana, 2026-12-15).
  * - Usa la misma `due_date` que /calendario, así que lo planificado aquí aparece también allí. Sin tablas nuevas.
  */
@@ -292,7 +293,7 @@ export function WeekView({
         type="button"
         onClick={() => onOpen(g.project.id)}
         title="Abrir el proyecto"
-        className="flex w-full items-center gap-1.5 rounded-md px-1 py-0.5 text-left hover:bg-[var(--row-hover)]"
+        className="flex w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-left hover:bg-[var(--row-hover)]"
       >
         <span
           aria-hidden
@@ -421,7 +422,7 @@ export function WeekView({
                         return n;
                       })
                     }
-                    className="flex w-full items-center gap-1.5 rounded-lg px-1 py-1 text-left hover:bg-[var(--row-hover)]"
+                    className="flex w-full items-center gap-1.5 rounded-full px-2 py-1 text-left hover:bg-[var(--row-hover)]"
                   >
                     <span className="w-3 text-[10px] text-[var(--text-muted)]">
                       {isCollapsed ? "▸" : "▾"}
@@ -544,8 +545,8 @@ export function WeekView({
                             target="_blank"
                             rel="noreferrer"
                             title="Abrir en Google Calendar"
-                            className="flex items-baseline gap-2 rounded-lg border-l-2 px-2 py-1 text-xs hover:bg-[var(--row-hover)]"
-                            style={{ borderColor: MEETING }}
+                            className="flex items-baseline gap-2 rounded-2xl px-3 py-1.5 text-xs transition-all hover:-translate-y-px hover:shadow-sm"
+                            style={{ background: `color-mix(in srgb, ${MEETING} 12%, transparent)` }}
                           >
                             <span className="shrink-0 tabular-nums text-[10px] text-[var(--text-muted)]">
                               {meetingTime(m)}
@@ -607,7 +608,7 @@ function TaskCard({
         onDragStart();
       }}
       onDragEnd={onDragEnd}
-      className={`group flex items-start gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface,transparent)] px-2 py-1.5 transition-colors hover:bg-[var(--row-hover)] ${
+      className={`group flex items-start gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 shadow-[0_2px_8px_-4px_rgba(45,56,82,0.18)] transition-all hover:-translate-y-px hover:shadow-[0_6px_16px_-8px_rgba(45,56,82,0.3)] ${
         task.done ? "" : "cursor-grab"
       }`}
       style={{ opacity: dragging ? 0.4 : undefined }}
