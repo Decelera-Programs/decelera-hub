@@ -37,14 +37,20 @@ import {
 import { GanttView } from "./GanttView";
 import { ProjectCard } from "./ProjectCard";
 import { ProjectModal, type ModalHandlers } from "./ProjectModal";
+import { WeekView } from "./WeekView";
 
 const NONE = "__none__";
 type StatusFilter = "all" | "active" | "done";
 type Filter = { team: Team | "all"; mine: boolean; status: StatusFilter };
-type View = "kanban" | "gantt";
+// "semana": planificador de iniciativas por persona (Carlos 2026-12-15), ver WeekView.tsx.
+type View = "kanban" | "gantt" | "semana";
 
 /** Proyecto en blanco recién creado (espejo de los defaults de la tabla). */
-function blankProject(id: string, columnId: string | null, position: number): Project {
+function blankProject(
+  id: string,
+  columnId: string | null,
+  position: number,
+): Project {
   return {
     id,
     title: "Nuevo proyecto",
@@ -86,21 +92,28 @@ export function ProjectsBoard({
   const [columns, setColumns] = useState(initialColumns);
   const [projects, setProjects] = useState(initialProjects);
   const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null);
-  const [filter, setFilter] = useState<Filter>({ team: "all", mine: false, status: "all" });
+  const [filter, setFilter] = useState<Filter>({
+    team: "all",
+    mine: false,
+    status: "all",
+  });
   const [view, setViewState] = useState<View>("kanban");
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropCol, setDropCol] = useState<string | null>(null);
   const dragRef = useRef<string | null>(null);
   // Arrastre de columnas (independiente del de tarjetas): columna arrastrada y dónde caería.
   const [colDragId, setColDragId] = useState<string | null>(null);
-  const [colHover, setColHover] = useState<{ id: string; after: boolean } | null>(null);
+  const [colHover, setColHover] = useState<{
+    id: string;
+    after: boolean;
+  } | null>(null);
   // Vista recordada entre recargas.
   const [viewHydrated, setViewHydrated] = useState(false);
   if (!viewHydrated) {
     setViewHydrated(true);
     try {
       const v = localStorage.getItem("hub:proyectos:view");
-      if (v === "gantt" || v === "kanban") setViewState(v);
+      if (v === "gantt" || v === "kanban" || v === "semana") setViewState(v);
     } catch {
       // sin localStorage
     }
@@ -138,7 +151,9 @@ export function ProjectsBoard({
 
   const patchProject = useCallback(
     (id: string, patch: Partial<Project>, action?: Promise<unknown>) => {
-      setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+      setProjects((ps) =>
+        ps.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+      );
       if (action) fire(action);
     },
     [fire],
@@ -146,7 +161,11 @@ export function ProjectsBoard({
 
   const reschedule = useCallback(
     (id: string, startDate: string, endDate: string) => {
-      patchProject(id, { startDate, endDate }, updateProject(id, { startDate, endDate }));
+      patchProject(
+        id,
+        { startDate, endDate },
+        updateProject(id, { startDate, endDate }),
+      );
     },
     [patchProject],
   );
@@ -156,9 +175,13 @@ export function ProjectsBoard({
       projects.filter(
         (p) =>
           (filter.team === "all" || p.team === filter.team) &&
-          (!filter.mine || p.ownerId === currentMemberId || p.tasks.some((t) => t.ownerId === currentMemberId)) &&
+          (!filter.mine ||
+            p.ownerId === currentMemberId ||
+            p.tasks.some((t) => t.ownerId === currentMemberId)) &&
           (filter.status === "all" ||
-            (filter.status === "done" ? p.health === "done" : p.health !== "done")),
+            (filter.status === "done"
+              ? p.health === "done"
+              : p.health !== "done")),
       ),
     [projects, filter, currentMemberId],
   );
@@ -171,7 +194,8 @@ export function ProjectsBoard({
       const key = p.columnId && map.has(p.columnId) ? p.columnId : NONE;
       map.get(key)!.push(p);
     }
-    for (const list of map.values()) list.sort((a, b) => a.position - b.position);
+    for (const list of map.values())
+      list.sort((a, b) => a.position - b.position);
     return map;
   }, [columns, visible]);
 
@@ -190,14 +214,18 @@ export function ProjectsBoard({
     if (!pid) return;
     const key = colId || NONE;
     const targetColId = colId || null;
-    const ids = (byColumn.get(key) ?? []).map((p) => p.id).filter((id) => id !== pid);
+    const ids = (byColumn.get(key) ?? [])
+      .map((p) => p.id)
+      .filter((id) => id !== pid);
     const at = beforeId ? ids.indexOf(beforeId) : ids.length;
     ids.splice(at < 0 ? ids.length : at, 0, pid);
 
     setProjects((ps) => {
       const order = new Map(ids.map((id, i) => [id, i]));
       return ps.map((p) =>
-        order.has(p.id) ? { ...p, columnId: targetColId, position: order.get(p.id)! } : p,
+        order.has(p.id)
+          ? { ...p, columnId: targetColId, position: order.get(p.id)! }
+          : p,
       );
     });
     fire(moveProjects(targetColId, ids));
@@ -237,7 +265,9 @@ export function ProjectsBoard({
   }
   function renameCol(id: string, label: string) {
     const clean = label.trim() || "Sin nombre";
-    setColumns((cs) => cs.map((c) => (c.id === id ? { ...c, label: clean } : c)));
+    setColumns((cs) =>
+      cs.map((c) => (c.id === id ? { ...c, label: clean } : c)),
+    );
     fire(renameColumn(id, clean));
   }
   /** Aplica un orden nuevo de columnas (optimista) y lo persiste. */
@@ -272,7 +302,9 @@ export function ProjectsBoard({
   }
   function removeColumn(id: string) {
     setColumns((cs) => cs.filter((c) => c.id !== id));
-    setProjects((ps) => ps.map((p) => (p.columnId === id ? { ...p, columnId: null } : p)));
+    setProjects((ps) =>
+      ps.map((p) => (p.columnId === id ? { ...p, columnId: null } : p)),
+    );
     fire(deleteColumn(id));
   }
 
@@ -282,14 +314,18 @@ export function ProjectsBoard({
 
   const setTasks = useCallback(
     (pid: string, fn: (t: ProjectTask[]) => ProjectTask[]) =>
-      setProjects((ps) => ps.map((p) => (p.id === pid ? { ...p, tasks: fn(p.tasks) } : p))),
+      setProjects((ps) =>
+        ps.map((p) => (p.id === pid ? { ...p, tasks: fn(p.tasks) } : p)),
+      ),
     [],
   );
 
   /** Marca/desmarca una tarea; la usan tanto el modal como el desplegable de la tarjeta. */
   const toggleProjectTask = useCallback(
     (pid: string, taskId: string, done: boolean) => {
-      setTasks(pid, (t) => t.map((x) => (x.id === taskId ? { ...x, done } : x)));
+      setTasks(pid, (t) =>
+        t.map((x) => (x.id === taskId ? { ...x, done } : x)),
+      );
       if (!taskId.startsWith("tmp_")) fire(toggleTaskAction(taskId, done));
     },
     [fire, setTasks],
@@ -297,7 +333,9 @@ export function ProjectsBoard({
 
   const modalHandlers: ModalHandlers = useMemo(() => {
     const setDocs = (pid: string, fn: (d: ProjectDoc[]) => ProjectDoc[]) =>
-      setProjects((ps) => ps.map((p) => (p.id === pid ? { ...p, docs: fn(p.docs) } : p)));
+      setProjects((ps) =>
+        ps.map((p) => (p.id === pid ? { ...p, docs: fn(p.docs) } : p)),
+      );
 
     return {
       patch: (pid, patch) => {
@@ -306,14 +344,15 @@ export function ProjectsBoard({
         if ("ownerId" in patch) {
           local.ownerId = patch.ownerId ?? null;
           local.owner = patch.ownerId
-            ? members.find((m) => m.id === patch.ownerId) ?? null
+            ? (members.find((m) => m.id === patch.ownerId) ?? null)
             : null;
         }
         // Cambiar de prioridad estratégica vacía los OKR enlazados (el servidor hace lo mismo).
         if ("strategicPriorityId" in patch) local.okrIds = [];
         patchProject(pid, local, updateProject(pid, patch));
       },
-      setOkrs: (pid, itemIds) => patchProject(pid, { okrIds: itemIds }, setProjectOkrs(pid, itemIds)),
+      setOkrs: (pid, itemIds) =>
+        patchProject(pid, { okrIds: itemIds }, setProjectOkrs(pid, itemIds)),
       addTask: async (pid, label) => {
         const tmp: ProjectTask = {
           id: `tmp_${Date.now()}`,
@@ -327,7 +366,8 @@ export function ProjectsBoard({
         setTasks(pid, (t) => [...t, tmp]);
         try {
           const real = await addTaskAction(pid, label);
-          if (real) setTasks(pid, (t) => t.map((x) => (x.id === tmp.id ? real : x)));
+          if (real)
+            setTasks(pid, (t) => t.map((x) => (x.id === tmp.id ? real : x)));
           else setTasks(pid, (t) => t.filter((x) => x.id !== tmp.id));
         } catch (err) {
           console.error(err);
@@ -340,12 +380,18 @@ export function ProjectsBoard({
         if (!id.startsWith("tmp_")) fire(updateTaskAction(id, label));
       },
       setTaskOwner: (pid, id, ownerId) => {
-        const owner = ownerId ? members.find((m) => m.id === ownerId) ?? null : null;
-        setTasks(pid, (t) => t.map((x) => (x.id === id ? { ...x, ownerId, owner } : x)));
+        const owner = ownerId
+          ? (members.find((m) => m.id === ownerId) ?? null)
+          : null;
+        setTasks(pid, (t) =>
+          t.map((x) => (x.id === id ? { ...x, ownerId, owner } : x)),
+        );
         if (!id.startsWith("tmp_")) fire(updateTaskOwnerAction(id, ownerId));
       },
       setTaskDueDate: (pid, id, dueDate) => {
-        setTasks(pid, (t) => t.map((x) => (x.id === id ? { ...x, dueDate } : x)));
+        setTasks(pid, (t) =>
+          t.map((x) => (x.id === id ? { ...x, dueDate } : x)),
+        );
         if (!id.startsWith("tmp_")) fire(updateTaskDueDateAction(id, dueDate));
       },
       reorderTasks: (pid, ids) => {
@@ -360,11 +406,17 @@ export function ProjectsBoard({
         if (!id.startsWith("tmp_")) fire(deleteTaskAction(id));
       },
       addDoc: async (pid, label, url) => {
-        const tmp: ProjectDoc = { id: `tmp_${Date.now()}`, label: label || url, url, position: 1e9 };
+        const tmp: ProjectDoc = {
+          id: `tmp_${Date.now()}`,
+          label: label || url,
+          url,
+          position: 1e9,
+        };
         setDocs(pid, (d) => [...d, tmp]);
         try {
           const real = await addDocAction(pid, label, url);
-          if (real) setDocs(pid, (d) => d.map((x) => (x.id === tmp.id ? real : x)));
+          if (real)
+            setDocs(pid, (d) => d.map((x) => (x.id === tmp.id ? real : x)));
           else setDocs(pid, (d) => d.filter((x) => x.id !== tmp.id));
         } catch (err) {
           console.error(err);
@@ -383,144 +435,203 @@ export function ProjectsBoard({
   return (
     <>
       <div className="pj mx-auto flex min-h-0 w-full max-w-[1180px] flex-1 flex-col px-4 py-6 sm:px-6 lg:px-10">
-      <div className="flex shrink-0 flex-col gap-3">
-      <div className="aurora-light hub-reveal flex flex-wrap items-end justify-between gap-4 rounded-[20px] px-5 py-3 sm:px-6">
-        <div>
-          <h1 className="page-title text-2xl tracking-tight text-[var(--text-primary)] sm:text-3xl">
-            Proyectos
-          </h1>
-          <p className="max-w-xl text-xs text-[var(--text-secondary)]">
-            Qué se está haciendo, quién lo lleva y en qué punto está cada cosa.
-          </p>
+        <div className="flex shrink-0 flex-col gap-3">
+          <div className="aurora-light hub-reveal flex flex-wrap items-end justify-between gap-4 rounded-[20px] px-5 py-3 sm:px-6">
+            <div>
+              <h1 className="page-title text-2xl tracking-tight text-[var(--text-primary)] sm:text-3xl">
+                Proyectos
+              </h1>
+              <p className="max-w-xl text-xs text-[var(--text-secondary)]">
+                Qué se está haciendo, quién lo lleva y en qué punto está cada
+                cosa.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <HeroStat
+                label="Proyectos"
+                value={visible.length}
+                color="var(--brand-sea)"
+              />
+              {PROJECT_HEALTHS.filter((h) => h !== "done").map((h) => (
+                <HeroStat
+                  key={h}
+                  label={HEALTH_LABEL[h]}
+                  value={visible.filter((p) => p.health === h).length}
+                  color={HEALTH_COLOR[h]}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="glass flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] px-3 py-1.5 shadow-[0_8px_30px_-20px_rgba(45,56,82,0.35)]">
+            <div className="flex items-center gap-0.5 rounded-full border border-[var(--border)] p-0.5">
+              <ViewTab
+                active={view === "kanban"}
+                onClick={() => setView("kanban")}
+              >
+                Kanban
+              </ViewTab>
+              <ViewTab
+                active={view === "gantt"}
+                onClick={() => setView("gantt")}
+              >
+                Gantt
+              </ViewTab>
+              <ViewTab
+                active={view === "semana"}
+                onClick={() => setView("semana")}
+              >
+                Semana
+              </ViewTab>
+            </div>
+            {/* En "Semana" los filtros de proyecto no aplican: manda el selector de persona de la vista. */}
+            {view !== "semana" && (
+              <>
+                <span className="mx-1 h-4 w-px bg-[var(--border)]" />
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  Filtrar
+                </span>
+                <Chip
+                  active={filter.team === "all"}
+                  onClick={() => setFilter((f) => ({ ...f, team: "all" }))}
+                >
+                  Todos
+                </Chip>
+                {TEAMS.map((t) => (
+                  <Chip
+                    key={t}
+                    active={filter.team === t}
+                    onClick={() =>
+                      setFilter((f) => ({
+                        ...f,
+                        team: f.team === t ? "all" : t,
+                      }))
+                    }
+                  >
+                    {TEAM_LABEL[t]}
+                  </Chip>
+                ))}
+                <span className="mx-1 h-4 w-px bg-[var(--border)]" />
+                <Chip
+                  active={filter.mine}
+                  onClick={() => setFilter((f) => ({ ...f, mine: !f.mine }))}
+                >
+                  Míos
+                </Chip>
+                <span className="mx-1 h-4 w-px bg-[var(--border)]" />
+                {(
+                  [
+                    ["all", "Cualquiera"],
+                    ["active", "En curso"],
+                    ["done", "Terminados"],
+                  ] as [StatusFilter, string][]
+                ).map(([key, label]) => (
+                  <Chip
+                    key={key}
+                    active={filter.status === key}
+                    onClick={() => setFilter((f) => ({ ...f, status: key }))}
+                  >
+                    {label}
+                  </Chip>
+                ))}
+              </>
+            )}
+            {view === "kanban" && (
+              <button
+                type="button"
+                onClick={addColumn}
+                className="ml-auto rounded-full border border-dashed border-[var(--border)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-water)] hover:text-[var(--text-primary)]"
+              >
+                + Columna
+              </button>
+            )}
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <HeroStat label="Proyectos" value={visible.length} color="var(--brand-sea)" />
-          {PROJECT_HEALTHS.filter((h) => h !== "done").map((h) => (
-            <HeroStat
-              key={h}
-              label={HEALTH_LABEL[h]}
-              value={visible.filter((p) => p.health === h).length}
-              color={HEALTH_COLOR[h]}
+
+        {view === "semana" ? (
+          <WeekView
+            projects={projects}
+            members={members}
+            currentMemberId={currentMemberId}
+            onToggle={toggleProjectTask}
+            onSetDue={(pid, tid, due) =>
+              modalHandlers.setTaskDueDate(pid, tid, due)
+            }
+            onOpen={setOpenId}
+          />
+        ) : view === "gantt" ? (
+          <div className="card mt-4 flex min-h-0 flex-1 flex-col overflow-hidden">
+            <GanttView
+              projects={visible}
+              columns={columns}
+              onOpen={setOpenId}
+              onReschedule={reschedule}
             />
-          ))}
-        </div>
-      </div>
-      <div className="glass flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] px-3 py-1.5 shadow-[0_8px_30px_-20px_rgba(45,56,82,0.35)]">
-        <div className="flex items-center gap-0.5 rounded-full border border-[var(--border)] p-0.5">
-          <ViewTab active={view === "kanban"} onClick={() => setView("kanban")}>
-            Kanban
-          </ViewTab>
-          <ViewTab active={view === "gantt"} onClick={() => setView("gantt")}>
-            Gantt
-          </ViewTab>
-        </div>
-        <span className="mx-1 h-4 w-px bg-[var(--border)]" />
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-          Filtrar
-        </span>
-        <Chip active={filter.team === "all"} onClick={() => setFilter((f) => ({ ...f, team: "all" }))}>
-          Todos
-        </Chip>
-        {TEAMS.map((t) => (
-          <Chip
-            key={t}
-            active={filter.team === t}
-            onClick={() => setFilter((f) => ({ ...f, team: f.team === t ? "all" : t }))}
-          >
-            {TEAM_LABEL[t]}
-          </Chip>
-        ))}
-        <span className="mx-1 h-4 w-px bg-[var(--border)]" />
-        <Chip active={filter.mine} onClick={() => setFilter((f) => ({ ...f, mine: !f.mine }))}>
-          Míos
-        </Chip>
-        <span className="mx-1 h-4 w-px bg-[var(--border)]" />
-        {(
-          [
-            ["all", "Cualquiera"],
-            ["active", "En curso"],
-            ["done", "Terminados"],
-          ] as [StatusFilter, string][]
-        ).map(([key, label]) => (
-          <Chip
-            key={key}
-            active={filter.status === key}
-            onClick={() => setFilter((f) => ({ ...f, status: key }))}
-          >
-            {label}
-          </Chip>
-        ))}
-        {view === "kanban" && (
-          <button
-            type="button"
-            onClick={addColumn}
-            className="ml-auto rounded-full border border-dashed border-[var(--border)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-water)] hover:text-[var(--text-primary)]"
-          >
-            + Columna
-          </button>
-        )}
-      </div>
-      </div>
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto pb-2 pt-4">
+            {columns.map((col, idx) => (
+              <Column
+                key={col.id}
+                col={col}
+                colDragging={colDragId === col.id}
+                colDragActive={colDragId !== null}
+                colDropSide={
+                  colHover?.id === col.id && colDragId !== col.id
+                    ? colHover.after
+                      ? "after"
+                      : "before"
+                    : null
+                }
+                onColDragStart={() => setColDragId(col.id)}
+                onColDragEnd={endColDrag}
+                onColReorderOver={(after) => setColHover({ id: col.id, after })}
+                onColReorderDrop={(after) => {
+                  if (colDragId) moveColumn(colDragId, col.id, after);
+                  endColDrag();
+                }}
+                onMoveLeft={idx > 0 ? () => shiftColumn(col.id, -1) : undefined}
+                onMoveRight={
+                  idx < columns.length - 1
+                    ? () => shiftColumn(col.id, 1)
+                    : undefined
+                }
+                projects={byColumn.get(col.id) ?? []}
+                dragId={dragId}
+                isDropTarget={dropCol === col.id}
+                onColDragOver={() => setDropCol(col.id)}
+                onColDrop={() => dropInColumn(col.id, null)}
+                onCardDrop={(beforeId) => dropInColumn(col.id, beforeId)}
+                onCardDragStart={(id) => {
+                  dragRef.current = id;
+                  setDragId(id);
+                }}
+                onCardDragEnd={endDrag}
+                onOpen={setOpenId}
+                onAdd={() => addProject(col.id)}
+                onRename={(label) => renameCol(col.id, label)}
+                onDelete={() => removeColumn(col.id)}
+              />
+            ))}
 
-      {view === "gantt" ? (
-        <div className="card mt-4 flex min-h-0 flex-1 flex-col overflow-hidden">
-          <GanttView projects={visible} columns={columns} onOpen={setOpenId} onReschedule={reschedule} />
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto pb-2 pt-4">
-        {columns.map((col, idx) => (
-          <Column
-            key={col.id}
-            col={col}
-            colDragging={colDragId === col.id}
-            colDragActive={colDragId !== null}
-            colDropSide={colHover?.id === col.id && colDragId !== col.id ? (colHover.after ? "after" : "before") : null}
-            onColDragStart={() => setColDragId(col.id)}
-            onColDragEnd={endColDrag}
-            onColReorderOver={(after) => setColHover({ id: col.id, after })}
-            onColReorderDrop={(after) => {
-              if (colDragId) moveColumn(colDragId, col.id, after);
-              endColDrag();
-            }}
-            onMoveLeft={idx > 0 ? () => shiftColumn(col.id, -1) : undefined}
-            onMoveRight={idx < columns.length - 1 ? () => shiftColumn(col.id, 1) : undefined}
-            projects={byColumn.get(col.id) ?? []}
-            dragId={dragId}
-            isDropTarget={dropCol === col.id}
-            onColDragOver={() => setDropCol(col.id)}
-            onColDrop={() => dropInColumn(col.id, null)}
-            onCardDrop={(beforeId) => dropInColumn(col.id, beforeId)}
-            onCardDragStart={(id) => {
-              dragRef.current = id;
-              setDragId(id);
-            }}
-            onCardDragEnd={endDrag}
-            onOpen={setOpenId}
-            onAdd={() => addProject(col.id)}
-            onRename={(label) => renameCol(col.id, label)}
-            onDelete={() => removeColumn(col.id)}
-          />
-        ))}
-
-        {noColumn.length > 0 && (
-          <Column
-            col={{ id: NONE, label: "Sin columna", position: 999 }}
-            projects={noColumn}
-            dragId={dragId}
-            isDropTarget={dropCol === NONE}
-            onColDragOver={() => setDropCol(NONE)}
-            onColDrop={() => dropInColumn("", null)}
-            onCardDrop={(beforeId) => dropInColumn("", beforeId)}
-            onCardDragStart={(id) => {
-              dragRef.current = id;
-              setDragId(id);
-            }}
-            onCardDragEnd={endDrag}
-            onOpen={setOpenId}
-          />
+            {noColumn.length > 0 && (
+              <Column
+                col={{ id: NONE, label: "Sin columna", position: 999 }}
+                projects={noColumn}
+                dragId={dragId}
+                isDropTarget={dropCol === NONE}
+                onColDragOver={() => setDropCol(NONE)}
+                onColDrop={() => dropInColumn("", null)}
+                onCardDrop={(beforeId) => dropInColumn("", beforeId)}
+                onCardDragStart={(id) => {
+                  dragRef.current = id;
+                  setDragId(id);
+                }}
+                onCardDragEnd={endDrag}
+                onOpen={setOpenId}
+              />
+            )}
+          </div>
         )}
-        </div>
-      )}
       </div>
 
       {openProject && (
@@ -593,8 +704,12 @@ function Column({
       style={{
         ...(isDropTarget ? { borderColor: "var(--brand-water)" } : null),
         ...(colDragging ? { opacity: 0.45 } : null),
-        ...(colDropSide === "before" ? { boxShadow: "-4px 0 0 0 var(--brand-water)" } : null),
-        ...(colDropSide === "after" ? { boxShadow: "4px 0 0 0 var(--brand-water)" } : null),
+        ...(colDropSide === "before"
+          ? { boxShadow: "-4px 0 0 0 var(--brand-water)" }
+          : null),
+        ...(colDropSide === "after"
+          ? { boxShadow: "4px 0 0 0 var(--brand-water)" }
+          : null),
       }}
       onDragOver={(e) => {
         if (colDragActive) {
@@ -640,7 +755,10 @@ function Column({
         <span
           aria-hidden
           className="h-2 w-2 shrink-0 rounded-full"
-          style={{ background: "linear-gradient(135deg, var(--brand-water), var(--brand-sea))" }}
+          style={{
+            background:
+              "linear-gradient(135deg, var(--brand-water), var(--brand-sea))",
+          }}
         />
         {renaming && editable ? (
           <input
@@ -809,14 +927,28 @@ function Chip({
   );
 }
 
-function HeroStat({ label, value, color }: { label: string; value: number; color: string }) {
+function HeroStat({
+  label,
+  value,
+  color,
+}: {
+  label: string;
+  value: number;
+  color: string;
+}) {
   return (
     <div className="glass flex min-w-[78px] flex-col rounded-xl border border-[var(--border)] px-3 py-1">
       <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-        <span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />
+        <span
+          aria-hidden
+          className="h-1.5 w-1.5 rounded-full"
+          style={{ background: color }}
+        />
         {label}
       </span>
-      <span className="page-title text-xl leading-tight tabular-nums text-[var(--text-primary)]">{value}</span>
+      <span className="page-title text-xl leading-tight tabular-nums text-[var(--text-primary)]">
+        {value}
+      </span>
     </div>
   );
 }
@@ -837,7 +969,9 @@ function ViewTab({
       className="rounded-full px-3 py-1 text-xs font-semibold transition-colors"
       style={{
         background: active ? "var(--brand-sea)" : "transparent",
-        boxShadow: active ? "0 4px 12px -4px color-mix(in srgb, var(--brand-sea) 60%, transparent)" : undefined,
+        boxShadow: active
+          ? "0 4px 12px -4px color-mix(in srgb, var(--brand-sea) 60%, transparent)"
+          : undefined,
         color: active ? "#fff" : "var(--text-muted)",
       }}
     >
