@@ -8,6 +8,7 @@
  *   las que no tienen responsable en proyectos de los que es encargada. Proyectos terminados fuera.
  * - Izquierda: pendientes sin fecha, agrupadas por proyecto (prioridad alta → baja). Derecha: lunes a viernes
  *   (fin de semana solo si hay algo). Arrastrar a un día pone `due_date`; arrastrar a la izquierda la quita.
+ * - Se abre en "Hoy"; "Semana" a un clic (Carlos 2026-12-15).
  * - Dentro de cada día, atrasadas y "Más adelante" también se agrupa por proyecto (Carlos 2026-12-15).
  * - Usa la misma `due_date` que /calendario, así que lo planificado aquí aparece también allí. Sin tablas nuevas.
  */
@@ -80,7 +81,7 @@ export function WeekView({
   onOpen: (projectId: string) => void;
 }) {
   const [personId, setPersonId] = useState(currentMemberId);
-  const [mode, setMode] = useState<"semana" | "hoy">("semana");
+  const [mode, setMode] = useState<"semana" | "hoy">("hoy");
   // "Hoy" fijado al montar (evita Date.now() en render).
   const [today] = useState(() => {
     const d = new Date();
