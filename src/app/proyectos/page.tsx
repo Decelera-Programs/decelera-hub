@@ -3,6 +3,7 @@ import { PageSwitcher } from "@/components/PageSwitcher";
 import { ProjectsBoard } from "@/components/projects/ProjectsBoard";
 import { requireMember } from "@/lib/hub";
 import type { OkrOption } from "@/lib/projects";
+import { getMyMeetings } from "@/lib/google-calendar";
 import { getOkrItems } from "@/lib/supabase/okr";
 import {
   getLooseTasks,
@@ -27,6 +28,8 @@ export default async function ProyectosPage({
     getOkrItems(),
     getLooseTasks(),
   ]);
+  // Reuniones de quien mira para la vista Semana (2026-12-15): de hace 2 semanas a dentro de 6.
+  const meetings = await getMyMeetings(member.id, 14, 42);
   const okrOptions: OkrOption[] = okrItems.map((i) => ({
     id: i.id,
     code: i.code,
@@ -84,6 +87,12 @@ export default async function ProyectosPage({
         columns={columns}
         projects={projects}
         looseTasks={looseTasks}
+        meetings={meetings.events}
+        calendar={{
+          enabled: meetings.enabled,
+          connected: meetings.connected,
+          error: meetings.error,
+        }}
         members={members}
         okrOptions={okrOptions}
         currentMemberId={member.id}

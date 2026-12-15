@@ -38,6 +38,7 @@ import { GanttView } from "./GanttView";
 import { ProjectCard } from "./ProjectCard";
 import { ProjectModal, type ModalHandlers } from "./ProjectModal";
 import { WeekView } from "./WeekView";
+import type { CalendarEvent, CalendarStatus } from "@/lib/events";
 
 const NONE = "__none__";
 /** Proyecto ficticio para las iniciativas sin proyecto (solo en la vista Semana, 2026-12-15). */
@@ -80,6 +81,8 @@ export function ProjectsBoard({
   columns: initialColumns,
   projects: initialProjects,
   looseTasks: initialLoose = NO_TASKS,
+  meetings,
+  calendar,
   members,
   okrOptions,
   currentMemberId,
@@ -89,6 +92,9 @@ export function ProjectsBoard({
   projects: Project[];
   /** Iniciativas sin proyecto (p. ej. apuntadas por privado a Maru). */
   looseTasks?: ProjectTask[];
+  /** Google Calendar de quien mira, para la vista Semana (2026-12-15). */
+  meetings?: CalendarEvent[];
+  calendar?: CalendarStatus;
   members: ProjectOwner[];
   okrOptions: OkrOption[];
   currentMemberId: string;
@@ -582,6 +588,8 @@ export function ProjectsBoard({
         {view === "semana" ? (
           <WeekView
             projects={weekProjects}
+            meetings={meetings}
+            calendar={calendar}
             members={members}
             currentMemberId={currentMemberId}
             onToggle={(pid, tid, done) => {

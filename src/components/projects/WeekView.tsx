@@ -10,9 +10,12 @@
  *   (fin de semana solo si hay algo). Arrastrar a un día pone `due_date`; arrastrar a la izquierda la quita.
  * - Se abre en "Hoy"; "Semana" a un clic (Carlos 2026-12-15).
  * - Dentro de cada día, atrasadas y "Más adelante" también se agrupa por proyecto (Carlos 2026-12-15).
+ * - Reuniones del Google Calendar de quien mira arriba de cada día (solo en su propia semana, 2026-12-15).
  * - Usa la misma `due_date` que /calendario, así que lo planificado aquí aparece también allí. Sin tablas nuevas.
  */
 import { useMemo, useState } from "react";
+import { ConnectCalendar } from "@/components/ConnectCalendar";
+import type { CalendarEvent, CalendarStatus } from "@/lib/events";
 import {
   PRIORITY_COLOR,
   byProjectPriority,
@@ -65,6 +68,42 @@ function shortDate(d: Date): string {
   return d.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
 }
 
+const NO_MEETINGS: CalendarEvent[] = [];
+const MEETING = "#64748b";
+
+/** Día (yyyy-mm-dd, hora de Madrid) en que cae cada reunión; las de varios días, en todos. */
+function meetingDays(m: CalendarEvent): string[] {
+  if (!m.allDay) {
+    return [
+      new Date(m.startsAt).toLocaleDateString("sv-SE", {
+        timeZone: "Europe/Madrid",
+      }),
+    ];
+  }
+  const first = m.startsAt.slice(0, 10);
+  const last = (m.endsAt ?? m.startsAt).slice(0, 10);
+  const out: string[] = [];
+  for (
+    let d = new Date(`${first}T00:00:00Z`);
+    d.toISOString().slice(0, 10) <= last;
+    d.setUTCDate(d.getUTCDate() + 1)
+  ) {
+    out.push(d.toISOString().slice(0, 10));
+    if (out.length > 31) break;
+  }
+  return out;
+}
+function meetingTime(m: CalendarEvent): string {
+  if (m.allDay) return "Todo el día";
+  const f = (iso: string) =>
+    new Date(iso).toLocaleTimeString("es-ES", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Europe/Madrid",
+    });
+  return m.endsAt ? `${f(m.startsAt)}–${f(m.endsAt)}` : f(m.startsAt);
+}
+
 export function WeekView({
   projects,
   members,
@@ -72,7 +111,12 @@ export function WeekView({
   onToggle,
   onSetDue,
   onOpen,
+  meetings = NO_MEETINGS,
+  calendar,
 }: {
+  /** Reuniones del Google Calendar de quien mira (2026-12-15); solo se enseñan en su propia semana. */
+  meetings?: CalendarEvent[];
+  calendar?: CalendarStatus;
   projects: Project[];
   members: ProjectOwner[];
   currentMemberId: string;
@@ -108,6 +152,21 @@ export function WeekView({
     }
     return out;
   }, [projects, personId]);
+
+  const meetingsByDay = useMemo(() => {
+    const m = new Map<string, CalendarEvent[]>();
+    for (const ev of meetings) {
+      for (const d of meetingDays(ev)) m.set(d, [...(m.get(d) ?? []), ev]);
+    }
+    // Primero las de todo el día, luego por hora.
+    for (const l of m.values())
+      l.sort(
+        (a, b) =>
+          Number(b.allDay) - Number(a.allDay) ||
+          a.startsAt.localeCompare(b.startsAt),
+      );
+    return m;
+  }, [meetings]);
 
   const days = useMemo(() => {
     if (mode === "hoy") return [today];
@@ -308,6 +367,9 @@ export function WeekView({
             )}
           </div>
         )}
+        {calendar && personId === currentMemberId && (
+          <ConnectCalendar status={calendar} redirectTo="/proyectos" />
+        )}
         <span className="ml-auto text-[11px] text-[var(--text-muted)]">
           Arrastra una iniciativa a un día para planificarla
         </span>
@@ -420,6 +482,10 @@ export function WeekView({
           <div className="flex min-h-0 flex-1 gap-3">
             {days.map((d) => {
               const dIso = iso(d);
+              const dayMeetings =
+                personId === currentMemberId
+                  ? (meetingsByDay.get(dIso) ?? [])
+                  : [];
               const dayItems = items
                 .filter((x) => x.task.dueDate === dIso)
                 .sort(
@@ -458,6 +524,28 @@ export function WeekView({
                     </span>
                   </header>
                   <div className="flex-1 space-y-2.5 overflow-y-auto p-2">
+                    {dayMeetings.length > 0 && (
+                      <div className="space-y-1">
+                        {dayMeetings.map((m) => (
+                          <a
+                            key={m.id}
+                            href={m.googleUrl ?? undefined}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Abrir en Google Calendar"
+                            className="flex items-baseline gap-2 rounded-lg border-l-2 px-2 py-1 text-xs hover:bg-[var(--row-hover)]"
+                            style={{ borderColor: MEETING }}
+                          >
+                            <span className="shrink-0 tabular-nums text-[10px] text-[var(--text-muted)]">
+                              {meetingTime(m)}
+                            </span>
+                            <span className="min-w-0 truncate text-[var(--text-secondary)]">
+                              {m.title}
+                            </span>
+                          </a>
+                        ))}
+                      </div>
+                    )}
                     {groupByProject(dayItems).map((g) => projectGroup(g))}
                     {dayItems.length === 0 && (
                       <p className="px-1 py-2 text-[11px] text-[var(--text-muted)]">

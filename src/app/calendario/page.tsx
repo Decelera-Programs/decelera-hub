@@ -4,6 +4,7 @@ import { CalendarView } from "@/components/events/CalendarView";
 import { PageSwitcher } from "@/components/PageSwitcher";
 import { isView, madrid } from "@/lib/events";
 import { requireMember } from "@/lib/hub";
+import { getMyMeetings } from "@/lib/google-calendar";
 import { getCalendarEvents, getCalendarWork } from "@/lib/supabase/events";
 
 export const metadata: Metadata = {
@@ -12,11 +13,20 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function CalendarioPage({ searchParams }: { searchParams: Promise<{ vista?: string }> }) {
+export default async function CalendarioPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ vista?: string }>;
+}) {
   const member = await requireMember();
   const { vista } = await searchParams;
-  const [eventList, work] = await Promise.all([getCalendarEvents(), getCalendarWork(member.id)]);
-  const events = [...eventList, ...work.items];
+  // Reuniones del Google Calendar de quien mira (2026-12-15): de hace 60 días a dentro de 120.
+  const [eventList, work, meetings] = await Promise.all([
+    getCalendarEvents(),
+    getCalendarWork(member.id),
+    getMyMeetings(member.id, 60, 120),
+  ]);
+  const events = [...eventList, ...work.items, ...meetings.events];
   const today = madrid(new Date().toISOString()).day;
 
   const user = {
@@ -32,10 +42,18 @@ export default async function CalendarioPage({ searchParams }: { searchParams: P
       <header className="glass hub-header relative z-20 grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-[var(--border)] px-3 sm:px-4">
         <div className="flex min-w-0 items-center gap-2 justify-self-start">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/decelera-mark.svg" alt="Decelera" className="h-6 w-6 shrink-0" />
+          <img
+            src="/decelera-mark.svg"
+            alt="Decelera"
+            className="h-6 w-6 shrink-0"
+          />
           <div className="hidden items-baseline gap-1.5 lg:flex">
-            <span className="text-sm font-bold tracking-tight text-[var(--text-primary)]">Decelera</span>
-            <span className="text-sm font-normal tracking-tight text-[var(--text-muted)]">Brain</span>
+            <span className="text-sm font-bold tracking-tight text-[var(--text-primary)]">
+              Decelera
+            </span>
+            <span className="text-sm font-normal tracking-tight text-[var(--text-muted)]">
+              Brain
+            </span>
           </div>
           <div className="min-w-0 sm:hidden">
             <PageSwitcher />
@@ -57,8 +75,18 @@ export default async function CalendarioPage({ searchParams }: { searchParams: P
         unscheduled={work.unscheduled}
         projects={work.projects}
         today={today}
-        me={{ id: member.id, name: member.full_name, email: member.email, avatarUrl: member.avatar_url }}
+        me={{
+          id: member.id,
+          name: member.full_name,
+          email: member.email,
+          avatarUrl: member.avatar_url,
+        }}
         initialView={isView(vista) ? vista : "semana"}
+        calendar={{
+          enabled: meetings.enabled,
+          connected: meetings.connected,
+          error: meetings.error,
+        }}
       />
     </div>
   );

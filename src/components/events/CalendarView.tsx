@@ -6,8 +6,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createCalendarTask, scheduleTask, setRsvp } from "@/app/calendario/actions";
 import { toggleTask } from "@/app/proyectos/actions";
+import { ConnectCalendar } from "@/components/ConnectCalendar";
 import { CreateTaskDialog, type NewTask } from "./calendar-work";
 import {
+  type CalendarStatus,
   addDays,
   addMonths,
   dayOfMonth,
@@ -51,9 +53,17 @@ function isGoing(ev: CalendarEvent, me: string) {
   return ev.going.some((p) => p.email.toLowerCase() === me.toLowerCase());
 }
 
-/** Color por tipo: eventos en el acento de siempre, iniciativas en sol, proyectos en agua. */
+/** Reuniones del Google Calendar de cada uno (2026-12-15): gris pizarra, para no confundirlas con los eventos. */
+const MEETING = "#64748b";
+/** Color por tipo: eventos en el acento de siempre, iniciativas en sol, proyectos en agua, reuniones en gris. */
 function accentOf(ev: CalendarEvent): string {
-  return ev.kind === "task" ? "var(--brand-sun)" : ev.kind === "project" ? "var(--brand-water)" : ACCENT;
+  return ev.kind === "task"
+    ? "var(--brand-sun)"
+    : ev.kind === "project"
+      ? "var(--brand-water)"
+      : ev.kind === "meeting"
+        ? MEETING
+        : ACCENT;
 }
 /** Título con un símbolo que distingue iniciativas (☐ / ✓) y proyectos (▬) de los eventos. */
 function titleOf(ev: CalendarEvent): string {
@@ -125,6 +135,8 @@ function withAnswer(ev: CalendarEvent, me: CalendarPerson, response: "voy" | "no
   };
 }
 
+const NO_CALENDAR: CalendarStatus = { enabled: false, connected: false };
+
 export function CalendarView({
   events: initialEvents,
   unscheduled: initialUnscheduled = [],
@@ -132,8 +144,11 @@ export function CalendarView({
   today,
   me,
   initialView = "semana",
+  calendar = NO_CALENDAR,
 }: {
   events: CalendarEvent[];
+  /** Google Calendar de quien mira: conectado o no (2026-12-15). */
+  calendar?: CalendarStatus;
   unscheduled?: UnscheduledTask[];
   projects?: { id: string; title: string }[];
   today: DayKey;
@@ -165,7 +180,7 @@ export function CalendarView({
   const [saving, startSaving] = useTransition();
   // Filtro: por defecto solo lo mío (iniciativas y proyectos); los eventos del equipo salen siempre.
   const [scope, setScope] = useState<"mine" | "all">("mine");
-  const [shown, setShown] = useState({ event: true, task: true, project: true });
+  const [shown, setShown] = useState({ event: true, task: true, project: true, meeting: true });
   const [showDone, setShowDone] = useState(false);
   const events = useMemo(
     () =>
@@ -564,6 +579,7 @@ export function CalendarView({
                 ["event", "Eventos", ACCENT],
                 ["task", "Iniciativas", "var(--brand-sun)"],
                 ["project", "Proyectos", "var(--brand-water)"],
+                ...(calendar.connected ? ([["meeting", "Mi calendario", MEETING]] as const) : []),
               ] as const
             ).map(([k, label, c]) => (
               <button
@@ -588,6 +604,7 @@ export function CalendarView({
             >
               ✓ Hechas
             </button>
+            <ConnectCalendar status={calendar} redirectTo="/calendario" />
           </div>
           <div
             role="tablist"
@@ -1031,7 +1048,7 @@ function WeekView({
   )
     .map((r) => ({
       ...r,
-      cols: days.map((d) => (byDay.get(d) ?? []).filter((ev) => (ev.allDay || eventDays(ev).length > 1) && (ev.kind ?? "event") === r.key)),
+      cols: days.map((d) => (byDay.get(d) ?? []).filter((ev) => (ev.allDay || eventDays(ev).length > 1) && (ev.kind === "meeting" ? "event" : (ev.kind ?? "event")) === r.key)),
     }))
     .filter((r) => r.cols.some((l) => l.length > 0));
   const gridCols = "grid-cols-[52px_repeat(7,minmax(0,1fr))]";
@@ -1575,6 +1592,7 @@ function WorkDialog({ ev, today, onToggle, onUnschedule, onClose }: { ev: Calend
   }, [onClose]);
 
   const isTask = ev.kind === "task";
+  const isMeeting = ev.kind === "meeting";
   const accent = accentOf(ev);
   const late = isTask && !ev.done && eventDays(ev).at(-1)! < today;
   return createPortal(
@@ -1583,7 +1601,7 @@ function WorkDialog({ ev, today, onToggle, onUnschedule, onClose }: { ev: Calend
         <div className="flex items-start gap-3">
           <span className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded" style={{ background: accent }} />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">{isTask ? "Iniciativa" : "Proyecto"}</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">{isTask ? "Iniciativa" : isMeeting ? "Tu calendario" : "Proyecto"}</p>
             <h3 className="text-xl font-semibold leading-tight text-[var(--text-primary)]">{ev.title}</h3>
             <p className="text-sm text-[var(--text-secondary)]">{whenLabel(ev)}</p>
           </div>
@@ -1599,7 +1617,11 @@ function WorkDialog({ ev, today, onToggle, onUnschedule, onClose }: { ev: Calend
         </div>
         <div className="flex flex-col gap-1.5 text-sm text-[var(--text-primary)]">
           {isTask && ev.projectTitle && <p><span className="text-[var(--text-muted)]">Proyecto: </span>{ev.projectTitle}</p>}
-          <p><span className="text-[var(--text-muted)]">Responsable: </span>{ev.ownerName ?? "Sin asignar"}</p>
+          {isMeeting ? (
+            ev.location && <p><span className="text-[var(--text-muted)]">Dónde: </span>{ev.location}</p>
+          ) : (
+            <p><span className="text-[var(--text-muted)]">Responsable: </span>{ev.ownerName ?? "Sin asignar"}</p>
+          )}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           {isTask && (
@@ -1612,7 +1634,20 @@ function WorkDialog({ ev, today, onToggle, onUnschedule, onClose }: { ev: Calend
               </button>
             </>
           )}
-          {ev.projectId ? (
+          {isMeeting ? (
+            <>
+              {ev.url && (
+                <a href={ev.url} target="_blank" rel="noreferrer" className="mr-auto rounded-full border border-[var(--border)] px-3.5 py-1.5 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--row-hover)]">
+                  Unirse
+                </a>
+              )}
+              {ev.googleUrl && (
+                <a href={ev.googleUrl} target="_blank" rel="noreferrer" className="rounded-full px-3.5 py-1.5 text-sm font-semibold" style={{ background: `color-mix(in srgb, ${accent} 18%, transparent)`, color: "var(--text-primary)" }}>
+                  Abrir en Google Calendar
+                </a>
+              )}
+            </>
+          ) : ev.projectId ? (
             <Link href={`/proyectos?abrir=${ev.projectId}`} className="rounded-full px-3.5 py-1.5 text-sm font-semibold" style={{ background: `color-mix(in srgb, ${accent} 18%, transparent)`, color: "var(--text-primary)" }}>
               Abrir proyecto
             </Link>
