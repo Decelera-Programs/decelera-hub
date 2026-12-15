@@ -59,6 +59,39 @@ function teamColor(p: Project): string {
   return p.team ? TEAM_ACCENT[p.team] : "var(--text-muted)";
 }
 
+/** Fondo suave del color del equipo: cada proyecto es un bloque y sus tareas, filas blancas dentro (2026-12-15:
+ * "confuso a simple vista": antes el nombre del proyecto era un texto gris suelto entre tarjetas iguales). */
+function blockStyle(p: Project): React.CSSProperties {
+  return {
+    background: `color-mix(in srgb, ${teamColor(p)} 9%, var(--surface-1))`,
+  };
+}
+
+/** Cabecera del bloque: etiqueta del equipo (color) + nombre del proyecto en negrita. */
+function BlockHeader({
+  project,
+  extra,
+}: {
+  project: Project;
+  extra?: React.ReactNode;
+}) {
+  const c = teamColor(project);
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span
+        className="shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white"
+        style={{ background: c }}
+      >
+        {project.team ? TEAM_LABEL[project.team] : "Sin equipo"}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-[12px] font-bold text-[var(--text-primary)]">
+        {project.id === "__loose__" ? "Sin proyecto" : project.title}
+      </span>
+      {extra}
+    </span>
+  );
+}
+
 function groupByProject(list: Item[]): { project: Project; items: Item[] }[] {
   const groups = new Map<string, { project: Project; items: Item[] }>();
   for (const x of list) {
@@ -294,23 +327,20 @@ export function WeekView({
     g: { project: Project; items: Item[] },
     opts: { showDate?: boolean } = {},
   ) => (
-    <div key={g.project.id}>
+    <div
+      key={g.project.id}
+      className="rounded-2xl p-1.5"
+      style={blockStyle(g.project)}
+    >
       <button
         type="button"
         onClick={() => onOpen(g.project.id)}
         title="Abrir el proyecto"
-        className="flex w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-left hover:bg-[var(--row-hover)]"
+        className="flex w-full items-center rounded-full px-1 py-0.5 text-left"
       >
-        <span
-          aria-hidden
-          className="h-2 w-2 shrink-0 rounded-full"
-          style={{ background: teamColor(g.project) }}
-        />
-        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-[var(--text-secondary)]">
-          {g.project.title}
-        </span>
+        <BlockHeader project={g.project} />
       </button>
-      <div className="mt-1 space-y-1">
+      <div className="mt-1.5 space-y-1">
         {g.items.map((x) =>
           card(x, { showProject: false, showDate: opts.showDate }),
         )}
@@ -417,7 +447,11 @@ export function WeekView({
             {backlog.map(({ project, tasks }) => {
               const isCollapsed = collapsed.has(project.id);
               return (
-                <div key={project.id}>
+                <div
+                  key={project.id}
+                  className="rounded-2xl p-1.5"
+                  style={blockStyle(project)}
+                >
                   <button
                     type="button"
                     onClick={() =>
@@ -428,28 +462,22 @@ export function WeekView({
                         return n;
                       })
                     }
-                    className="flex w-full items-center gap-1.5 rounded-full px-2 py-1 text-left hover:bg-[var(--row-hover)]"
+                    className="flex w-full items-center gap-1 rounded-full px-1 py-0.5 text-left"
                   >
-                    <span className="w-3 text-[10px] text-[var(--text-muted)]">
+                    <span className="w-3 shrink-0 text-[10px] text-[var(--text-muted)]">
                       {isCollapsed ? "▸" : "▾"}
                     </span>
-                    <span
-                      aria-hidden
-                      title={
-                        project.team ? TEAM_LABEL[project.team] : "Sin equipo"
+                    <BlockHeader
+                      project={project}
+                      extra={
+                        <span className="pr-1 text-[11px] tabular-nums text-[var(--text-muted)]">
+                          {tasks.length}
+                        </span>
                       }
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ background: teamColor(project) }}
                     />
-                    <span className="min-w-0 flex-1 truncate text-xs font-semibold text-[var(--text-secondary)]">
-                      {project.title}
-                    </span>
-                    <span className="text-[11px] tabular-nums text-[var(--text-muted)]">
-                      {tasks.length}
-                    </span>
                   </button>
                   {!isCollapsed && (
-                    <div className="mt-1 space-y-1 pl-4">
+                    <div className="mt-1.5 space-y-1">
                       {tasks.map((t) =>
                         card({ task: t, project }, { showProject: false }),
                       )}
@@ -618,7 +646,7 @@ function TaskCard({
         onDragStart();
       }}
       onDragEnd={onDragEnd}
-      className={`group flex items-start gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 shadow-[0_2px_8px_-4px_rgba(45,56,82,0.18)] transition-all hover:-translate-y-px hover:shadow-[0_6px_16px_-8px_rgba(45,56,82,0.3)] ${
+      className={`group flex items-start gap-2 rounded-xl bg-[var(--surface-1)] px-2.5 py-2 shadow-[0_1px_3px_rgba(45,56,82,0.08)] transition-all hover:shadow-[0_4px_12px_-6px_rgba(45,56,82,0.3)] ${
         task.done ? "" : "cursor-grab"
       }`}
       style={{ opacity: dragging ? 0.4 : undefined }}
@@ -632,7 +660,7 @@ function TaskCard({
       />
       <div className="min-w-0 flex-1">
         <p
-          className={`text-xs leading-snug ${task.done ? "text-[var(--text-muted)] line-through" : "text-[var(--text-primary)]"}`}
+          className={`text-[13px] leading-snug ${task.done ? "text-[var(--text-muted)] line-through" : "text-[var(--text-primary)]"}`}
         >
           {task.label || "Iniciativa"}
         </p>
