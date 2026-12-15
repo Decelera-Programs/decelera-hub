@@ -65,9 +65,9 @@ function isGoing(ev: CalendarEvent, me: string) {
   return ev.going.some((p) => p.email.toLowerCase() === me.toLowerCase());
 }
 
-/** Reuniones del Google Calendar de cada uno (2026-12-15): violeta, bien distinto del azul de los eventos del
+/** Reuniones del Google Calendar de cada uno (2026-12-15): rosa (el violeta es del equipo Programa), bien distinto del azul de los eventos del
  * equipo, el sol de las iniciativas y el agua de los proyectos (Carlos: "colores diferentes"). */
-const MEETING = "#8b5cf6";
+const MEETING = "#db2777";
 /** Color por tipo: eventos en el acento de siempre, iniciativas en sol, proyectos en agua, reuniones en gris. */
 function accentOf(ev: CalendarEvent): string {
   return ev.kind === "task"

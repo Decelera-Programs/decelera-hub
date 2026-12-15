@@ -16,9 +16,9 @@
  */
 import { useMemo, useState } from "react";
 import { ConnectCalendar } from "@/components/ConnectCalendar";
+import { TEAM_ACCENT, TEAM_LABEL } from "@/lib/teams";
 import type { CalendarEvent, CalendarStatus } from "@/lib/events";
 import {
-  PRIORITY_COLOR,
   byProjectPriority,
   type Project,
   type ProjectOwner,
@@ -53,6 +53,12 @@ function mondayOf(d: Date): Date {
   return x;
 }
 /** Agrupa por proyecto (prioridad alta → baja) conservando el orden de las iniciativas dentro de cada grupo. */
+/** Punto de color del EQUIPO del proyecto, el mismo que en el Kanban (Carlos 2026-12-15: antes era la prioridad
+ * y el naranja de "media" parecía un aviso). Sin equipo, gris. */
+function teamColor(p: Project): string {
+  return p.team ? TEAM_ACCENT[p.team] : "var(--text-muted)";
+}
+
 function groupByProject(list: Item[]): { project: Project; items: Item[] }[] {
   const groups = new Map<string, { project: Project; items: Item[] }>();
   for (const x of list) {
@@ -70,7 +76,7 @@ function shortDate(d: Date): string {
 }
 
 const NO_MEETINGS: CalendarEvent[] = [];
-const MEETING = "#8b5cf6"; // mismo violeta que las reuniones en /calendario
+const MEETING = "#db2777"; // mismo rosa que las reuniones en /calendario (el violeta es del equipo Programa)
 
 /** Día (yyyy-mm-dd, hora de Madrid) en que cae cada reunión; las de varios días, en todos. */
 function meetingDays(m: CalendarEvent): string[] {
@@ -298,7 +304,7 @@ export function WeekView({
         <span
           aria-hidden
           className="h-2 w-2 shrink-0 rounded-full"
-          style={{ background: PRIORITY_COLOR[g.project.priority] }}
+          style={{ background: teamColor(g.project) }}
         />
         <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-[var(--text-secondary)]">
           {g.project.title}
@@ -429,9 +435,11 @@ export function WeekView({
                     </span>
                     <span
                       aria-hidden
-                      title={`Prioridad ${project.priority}`}
+                      title={
+                        project.team ? TEAM_LABEL[project.team] : "Sin equipo"
+                      }
                       className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ background: PRIORITY_COLOR[project.priority] }}
+                      style={{ background: teamColor(project) }}
                     />
                     <span className="min-w-0 flex-1 truncate text-xs font-semibold text-[var(--text-secondary)]">
                       {project.title}
@@ -546,7 +554,9 @@ export function WeekView({
                             rel="noreferrer"
                             title="Abrir en Google Calendar"
                             className="flex items-baseline gap-2 rounded-2xl px-3 py-1.5 text-xs transition-all hover:-translate-y-px hover:shadow-sm"
-                            style={{ background: `color-mix(in srgb, ${MEETING} 12%, transparent)` }}
+                            style={{
+                              background: `color-mix(in srgb, ${MEETING} 12%, transparent)`,
+                            }}
                           >
                             <span className="shrink-0 tabular-nums text-[10px] text-[var(--text-muted)]">
                               {meetingTime(m)}
@@ -638,7 +648,7 @@ function TaskCard({
                 <span
                   aria-hidden
                   className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  style={{ background: PRIORITY_COLOR[project.priority] }}
+                  style={{ background: teamColor(project) }}
                 />
                 <span className="truncate">{project.title}</span>
               </>
