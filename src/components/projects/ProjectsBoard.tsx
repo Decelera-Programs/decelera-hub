@@ -610,6 +610,11 @@ export function ProjectsBoard({
             onOpen={(pid) => {
               if (pid !== LOOSE_ID) setOpenId(pid);
             }}
+            onDelete={(pid, tid) => {
+              if (pid !== LOOSE_ID) return modalHandlers.deleteTask(pid, tid);
+              setLoose((ts) => ts.filter((t) => t.id !== tid));
+              fire(deleteTaskAction(tid));
+            }}
           />
         ) : view === "gantt" ? (
           <div className="card mt-4 flex min-h-0 flex-1 flex-col overflow-hidden">

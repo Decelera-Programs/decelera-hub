@@ -111,6 +111,7 @@ export function WeekView({
   onToggle,
   onSetDue,
   onOpen,
+  onDelete,
   meetings = NO_MEETINGS,
   calendar,
 }: {
@@ -123,6 +124,8 @@ export function WeekView({
   onToggle: (projectId: string, taskId: string, done: boolean) => void;
   onSetDue: (projectId: string, taskId: string, dueDate: string | null) => void;
   onOpen: (projectId: string) => void;
+  /** Borrar una iniciativa (2026-12-15: "deberíamos poder borrarlas de alguna forma"). */
+  onDelete: (projectId: string, taskId: string) => void;
 }) {
   const [personId, setPersonId] = useState(currentMemberId);
   const [mode, setMode] = useState<"semana" | "hoy">("hoy");
@@ -263,6 +266,14 @@ export function WeekView({
       onDragEnd={endDrag}
       onToggle={() => onToggle(x.project.id, x.task.id, !x.task.done)}
       onOpen={() => onOpen(x.project.id)}
+      onDelete={() => {
+        if (
+          window.confirm(
+            `¿Borrar la tarea «${x.task.label || "Iniciativa"}»? No se puede deshacer.`,
+          )
+        )
+          onDelete(x.project.id, x.task.id);
+      }}
       onUnschedule={
         x.task.dueDate
           ? () => onSetDue(x.project.id, x.task.id, null)
@@ -573,6 +584,7 @@ function TaskCard({
   onToggle,
   onOpen,
   onUnschedule,
+  onDelete,
 }: {
   item: Item;
   showProject: boolean;
@@ -583,6 +595,7 @@ function TaskCard({
   onToggle: () => void;
   onOpen: () => void;
   onUnschedule?: () => void;
+  onDelete: () => void;
 }) {
   const { task, project } = item;
   return (
@@ -649,9 +662,18 @@ function TaskCard({
           aria-label="Quitar la fecha"
           className="shrink-0 text-xs text-[var(--text-muted)] opacity-0 transition-opacity hover:text-[var(--text-primary)] group-hover:opacity-100"
         >
-          ×
+          ↩
         </button>
       )}
+      <button
+        type="button"
+        onClick={onDelete}
+        title="Borrar la tarea"
+        aria-label="Borrar la tarea"
+        className="shrink-0 text-xs text-[var(--text-muted)] opacity-0 transition-opacity hover:text-[var(--status-critical)] group-hover:opacity-100"
+      >
+        ×
+      </button>
     </div>
   );
 }

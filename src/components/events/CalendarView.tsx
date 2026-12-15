@@ -18,7 +18,7 @@ import {
   scheduleTask,
   setRsvp,
 } from "@/app/calendario/actions";
-import { toggleTask } from "@/app/proyectos/actions";
+import { deleteTask, toggleTask } from "@/app/proyectos/actions";
 import { ConnectCalendar } from "@/components/ConnectCalendar";
 import { CreateTaskDialog, type NewTask } from "./calendar-work";
 import {
@@ -387,6 +387,18 @@ export function CalendarView({
           }),
         before,
       );
+  }
+
+  /** Borrar una iniciativa desde su detalle (Carlos 2026-12-15: "deberíamos poder borrarlas"). */
+  function removeTask(ev: CalendarEvent) {
+    if (
+      !window.confirm(`¿Borrar la tarea «${ev.title}»? No se puede deshacer.`)
+    )
+      return;
+    const before = { l: local, u: unsched };
+    setLocal((l) => l.filter((e) => e.id !== ev.id));
+    setOpenId(null);
+    persist(() => deleteTask(taskId(ev.id)), before);
   }
 
   function toggleDone(ev: CalendarEvent) {
@@ -877,6 +889,7 @@ export function CalendarView({
             today={today}
             onToggle={() => toggleDone(open)}
             onUnschedule={() => unscheduleTask(open.id)}
+            onDelete={() => removeTask(open)}
             onClose={() => setOpen(null)}
           />
         )}
@@ -2181,12 +2194,14 @@ function WorkDialog({
   today,
   onToggle,
   onUnschedule,
+  onDelete,
   onClose,
 }: {
   ev: CalendarEvent;
   today: DayKey;
   onToggle: () => void;
   onUnschedule: () => void;
+  onDelete: () => void;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -2291,6 +2306,14 @@ function WorkDialog({
                 className="rounded-full px-3.5 py-1.5 text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--row-hover)]"
               >
                 Quitar fecha
+              </button>
+              <button
+                type="button"
+                onClick={onDelete}
+                className="rounded-full px-3.5 py-1.5 text-sm font-semibold hover:bg-[var(--row-hover)]"
+                style={{ color: "var(--status-critical)" }}
+              >
+                Borrar
               </button>
             </>
           )}
