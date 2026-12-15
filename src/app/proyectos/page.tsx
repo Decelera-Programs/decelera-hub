@@ -4,18 +4,28 @@ import { ProjectsBoard } from "@/components/projects/ProjectsBoard";
 import { requireMember } from "@/lib/hub";
 import type { OkrOption } from "@/lib/projects";
 import { getOkrItems } from "@/lib/supabase/okr";
-import { getMemberOptions, getProjectColumns, getProjects } from "@/lib/supabase/projects";
+import {
+  getLooseTasks,
+  getMemberOptions,
+  getProjectColumns,
+  getProjects,
+} from "@/lib/supabase/projects";
 
 export const dynamic = "force-dynamic";
 
-export default async function ProyectosPage({ searchParams }: { searchParams: Promise<{ abrir?: string }> }) {
+export default async function ProyectosPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ abrir?: string }>;
+}) {
   const { abrir } = await searchParams;
   const member = await requireMember();
-  const [columns, projects, members, okrItems] = await Promise.all([
+  const [columns, projects, members, okrItems, looseTasks] = await Promise.all([
     getProjectColumns(),
     getProjects(),
     getMemberOptions(),
     getOkrItems(),
+    getLooseTasks(),
   ]);
   const okrOptions: OkrOption[] = okrItems.map((i) => ({
     id: i.id,
@@ -38,10 +48,18 @@ export default async function ProyectosPage({ searchParams }: { searchParams: Pr
       <header className="glass hub-header relative z-20 grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-[var(--border)] px-3 sm:px-4">
         <div className="flex min-w-0 items-center gap-2 justify-self-start">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/decelera-mark.svg" alt="Decelera" className="h-6 w-6 shrink-0" />
+          <img
+            src="/decelera-mark.svg"
+            alt="Decelera"
+            className="h-6 w-6 shrink-0"
+          />
           <div className="hidden items-baseline gap-1.5 lg:flex">
-            <span className="text-sm font-bold tracking-tight text-[var(--text-primary)]">Decelera</span>
-            <span className="text-sm font-normal tracking-tight text-[var(--text-muted)]">Brain</span>
+            <span className="text-sm font-bold tracking-tight text-[var(--text-primary)]">
+              Decelera
+            </span>
+            <span className="text-sm font-normal tracking-tight text-[var(--text-muted)]">
+              Brain
+            </span>
           </div>
           <div className="min-w-0 sm:hidden">
             <PageSwitcher />
@@ -65,6 +83,7 @@ export default async function ProyectosPage({ searchParams }: { searchParams: Pr
       <ProjectsBoard
         columns={columns}
         projects={projects}
+        looseTasks={looseTasks}
         members={members}
         okrOptions={okrOptions}
         currentMemberId={member.id}

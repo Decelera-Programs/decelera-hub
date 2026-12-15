@@ -40,10 +40,14 @@ import { ProjectModal, type ModalHandlers } from "./ProjectModal";
 import { WeekView } from "./WeekView";
 
 const NONE = "__none__";
+/** Proyecto ficticio para las iniciativas sin proyecto (solo en la vista Semana, 2026-12-15). */
+const LOOSE_ID = "__loose__";
 type StatusFilter = "all" | "active" | "done";
 type Filter = { team: Team | "all"; mine: boolean; status: StatusFilter };
 // "semana": planificador de iniciativas por persona (Carlos 2026-12-15), ver WeekView.tsx.
 type View = "kanban" | "gantt" | "semana";
+
+const NO_TASKS: ProjectTask[] = [];
 
 /** Proyecto en blanco recién creado (espejo de los defaults de la tabla). */
 function blankProject(
@@ -75,6 +79,7 @@ function blankProject(
 export function ProjectsBoard({
   columns: initialColumns,
   projects: initialProjects,
+  looseTasks: initialLoose = NO_TASKS,
   members,
   okrOptions,
   currentMemberId,
@@ -82,6 +87,8 @@ export function ProjectsBoard({
 }: {
   columns: ProjectColumn[];
   projects: Project[];
+  /** Iniciativas sin proyecto (p. ej. apuntadas por privado a Maru). */
+  looseTasks?: ProjectTask[];
   members: ProjectOwner[];
   okrOptions: OkrOption[];
   currentMemberId: string;
@@ -91,6 +98,7 @@ export function ProjectsBoard({
   const router = useRouter();
   const [columns, setColumns] = useState(initialColumns);
   const [projects, setProjects] = useState(initialProjects);
+  const [loose, setLoose] = useState(initialLoose);
   const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null);
   const [filter, setFilter] = useState<Filter>({
     team: "all",
@@ -131,9 +139,16 @@ export function ProjectsBoard({
   // en un fallo o navegación). Patrón "ajustar estado en render" de la doc de React.
   const [seenCols, setSeenCols] = useState(initialColumns);
   const [seenProjects, setSeenProjects] = useState(initialProjects);
-  if (seenCols !== initialColumns || seenProjects !== initialProjects) {
+  const [seenLoose, setSeenLoose] = useState(initialLoose);
+  if (
+    seenCols !== initialColumns ||
+    seenProjects !== initialProjects ||
+    seenLoose !== initialLoose
+  ) {
     setSeenCols(initialColumns);
     setSeenProjects(initialProjects);
+    setSeenLoose(initialLoose);
+    setLoose(initialLoose);
     setColumns(initialColumns);
     setProjects(initialProjects);
   }
@@ -200,6 +215,23 @@ export function ProjectsBoard({
   }, [columns, visible]);
 
   const noColumn = byColumn.get(NONE) ?? [];
+
+  // Vista Semana: los proyectos más un "Sin proyecto" con las iniciativas sueltas (si hay).
+  const weekProjects = useMemo(
+    () =>
+      loose.length === 0
+        ? projects
+        : [
+            ...projects,
+            {
+              ...blankProject(LOOSE_ID, null, 1e9),
+              title: "Sin proyecto",
+              priority: "low" as const,
+              tasks: loose,
+            },
+          ],
+    [projects, loose],
+  );
 
   function endDrag() {
     dragRef.current = null;
@@ -549,14 +581,27 @@ export function ProjectsBoard({
 
         {view === "semana" ? (
           <WeekView
-            projects={projects}
+            projects={weekProjects}
             members={members}
             currentMemberId={currentMemberId}
-            onToggle={toggleProjectTask}
-            onSetDue={(pid, tid, due) =>
-              modalHandlers.setTaskDueDate(pid, tid, due)
-            }
-            onOpen={setOpenId}
+            onToggle={(pid, tid, done) => {
+              if (pid !== LOOSE_ID) return toggleProjectTask(pid, tid, done);
+              setLoose((ts) =>
+                ts.map((t) => (t.id === tid ? { ...t, done } : t)),
+              );
+              fire(toggleTaskAction(tid, done));
+            }}
+            onSetDue={(pid, tid, due) => {
+              if (pid !== LOOSE_ID)
+                return modalHandlers.setTaskDueDate(pid, tid, due);
+              setLoose((ts) =>
+                ts.map((t) => (t.id === tid ? { ...t, dueDate: due } : t)),
+              );
+              fire(updateTaskDueDateAction(tid, due));
+            }}
+            onOpen={(pid) => {
+              if (pid !== LOOSE_ID) setOpenId(pid);
+            }}
           />
         ) : view === "gantt" ? (
           <div className="card mt-4 flex min-h-0 flex-1 flex-col overflow-hidden">

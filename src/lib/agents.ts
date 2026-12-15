@@ -6,8 +6,18 @@
 export type AgentRunStatus = "running" | "success" | "error" | "no_op";
 // Maru 2.0 (maru-outbound, 2026-12-10): cada pieza es un agente con su propia cola y registra su pass.
 export type AgentPass =
-  | "fast" | "slow" | "email" | "exa" | "recordatorio"
-  | "buscador" | "filtro" | "investigador" | "redactor" | "linkedin" | "conversacion" | "supervisor"
+  | "fast"
+  | "slow"
+  | "email"
+  | "exa"
+  | "recordatorio"
+  | "buscador"
+  | "filtro"
+  | "investigador"
+  | "redactor"
+  | "linkedin"
+  | "conversacion"
+  | "supervisor"
   | null;
 
 export type AgentRun = {
@@ -61,7 +71,13 @@ export type PendingApproval = {
 /** Agentes que escriben a esta auditoría, por ahora solo uno — cualquier otro (milu, main, el de
  * LinkedIn outreach) puede sumarse más adelante sin cambiar el modelo, solo añadiendo su entrada aquí.
  * `description`/`vpsPath`: ficha del agente (las tarjetas de la auditoría se quitaron el 2026-12-14). */
-export const KNOWN_AGENTS: { id: string; label: string; emoji: string; description: string; vpsPath: string }[] = [
+export const KNOWN_AGENTS: {
+  id: string;
+  label: string;
+  emoji: string;
+  description: string;
+  vpsPath: string;
+}[] = [
   {
     id: "inbound-follow-up",
     label: "Inbound Follow-Up",
@@ -108,7 +124,7 @@ export const KNOWN_AGENTS: { id: string; label: string; emoji: string; descripti
     emoji: "🛎️",
     description:
       "Recibe los mensajes privados que el equipo escribe al bot Maru en Slack, decide a qué agente le tocan " +
-      "(eventos, inbound o limpieza del CRM) y les pasa la petición; la respuesta del agente se devuelve tal cual. No hace el " +
+      "(eventos, inbound, limpieza del CRM o tareas) y les pasa la petición; la respuesta del agente se devuelve tal cual. No hace el " +
       "trabajo él mismo (2026-12-02).",
     vpsPath: "/home/maru/.openclaw/agents/dm-router",
   },
@@ -124,6 +140,16 @@ export const KNOWN_AGENTS: { id: string; label: string; emoji: string; descripti
     vpsPath: "/home/maru/.openclaw/agents/crm-cleanup",
   },
   {
+    id: "tasks",
+    label: "Tareas",
+    emoji: "✅",
+    description:
+      'El equipo le escribe a Maru por privado ("apúntame revisar el deck de X para el jueves", "qué tengo hoy", ' +
+      '"ya he hecho lo de Y") y este agente apunta, mueve o cierra sus tareas en el Brain: son las iniciativas de ' +
+      "Proyectos, la vista Semana y el Calendario. Cada uno solo toca las suyas; no borra nada (2026-12-15).",
+    vpsPath: "/home/maru/.openclaw/agents/tasks",
+  },
+  {
     id: "maru-outbound",
     label: "Maru 2.0 (outbound)",
     emoji: "🎯",
@@ -135,7 +161,6 @@ export const KNOWN_AGENTS: { id: string; label: string; emoji: string; descripti
     vpsPath: "/home/maru/.openclaw/agents/maru-outbound",
   },
 ];
-
 
 export const EVENT_LABEL: Record<string, string> = {
   attio_deal_created: "Lead nuevo registrado en Attio",
@@ -175,6 +200,10 @@ export const EVENT_LABEL: Record<string, string> = {
   crm_dup_merged: "Duplicados fusionados en Attio",
   crm_dup_rejected: "Grupo descartado (no son duplicados)",
   crm_dup_merge_skipped: "Fusión no hecha (algo cambió en Attio)",
+  task_created: "Tarea apuntada por privado",
+  task_moved: "Tarea movida de día",
+  task_done: "Tarea marcada como hecha",
+  task_reopened: "Tarea reabierta",
   maru_sourced: "Founder encontrado",
   maru_discarded: "Founder descartado (no encaja)",
   maru_duplicate: "Founder ya estaba en Attio o contactado",
@@ -229,6 +258,10 @@ export const EVENT_ICON: Record<string, string> = {
   crm_dup_merged: "🔗",
   crm_dup_rejected: "🚫",
   crm_dup_merge_skipped: "⚠️",
+  task_created: "📝",
+  task_moved: "📆",
+  task_done: "✅",
+  task_reopened: "↩️",
   maru_sourced: "🔎",
   maru_discarded: "🗑️",
   maru_duplicate: "🔁",
@@ -268,7 +301,8 @@ export function daysAgoIso(days: number): string {
 // cada ejecución dura 30-60s y ocurre cada 5 min o 2 veces al día, nadie se va a quedar mirándolo
 // correr). Si se quiere "repetir" una ejecución concreta más adelante, se resuelve resaltando sobre
 // este mismo diagrama la secuencia de eventos de ese run_id — no hace falta un modelo de datos nuevo.
-export type FlowTone = "neutral" | "info" | "warning" | "progress" | "success" | "critical";
+export type FlowTone =
+  "neutral" | "info" | "warning" | "progress" | "success" | "critical";
 
 export type FlowNode = {
   id: string;
@@ -281,20 +315,111 @@ export type FlowNode = {
 };
 export type FlowEdge = { from: string; to: string };
 
-export const AGENT_FLOWS: Record<string, { nodes: FlowNode[]; edges: FlowEdge[] }> = {
+export const AGENT_FLOWS: Record<
+  string,
+  { nodes: FlowNode[]; edges: FlowEdge[] }
+> = {
   "inbound-follow-up": {
     nodes: [
-      { id: "intake", label: "Correo nuevo", icon: "📧", tone: "neutral", eventTypes: [], col: 0, row: 1 },
-      { id: "attio", label: "Registrar en Attio", icon: "🏢", tone: "info", eventTypes: ["attio_deal_created", "attio_deal_merged"], col: 1, row: 1 },
-      { id: "needs_review", label: "Revisión humana", icon: "🔎", tone: "warning", eventTypes: ["attio_needs_review"], col: 2, row: 0 },
-      { id: "queue", label: "Cola (EU)", icon: "⏳", tone: "progress", eventTypes: ["first_reply_queued"], col: 2, row: 2 },
-      { id: "sent1", label: "1ª respuesta enviada", icon: "📨", tone: "progress", eventTypes: ["first_reply_sent"], col: 3, row: 2 },
-      { id: "draft", label: "Founder responde → borrador", icon: "💬", tone: "progress", eventTypes: ["reply_drafted"], col: 4, row: 2 },
-      { id: "approved", label: "Aprobada y enviada", icon: "✅", tone: "success", eventTypes: ["approval_sent"], col: 5, row: 1 },
-      { id: "rejected", label: "Rechazada", icon: "🚫", tone: "critical", eventTypes: ["approval_rejected"], col: 5, row: 2 },
-      { id: "escalated", label: "Escalado", icon: "🙋", tone: "warning", eventTypes: ["reply_escalated"], col: 5, row: 3 },
-      { id: "outbound_req", label: "Equipo pide contactar founder → borrador", icon: "✍️", tone: "progress", eventTypes: ["outbound_drafted"], col: 3, row: 0 },
-      { id: "outbound_sent", label: "Correo nuevo enviado", icon: "📤", tone: "success", eventTypes: ["outbound_sent"], col: 4, row: 0 },
+      {
+        id: "intake",
+        label: "Correo nuevo",
+        icon: "📧",
+        tone: "neutral",
+        eventTypes: [],
+        col: 0,
+        row: 1,
+      },
+      {
+        id: "attio",
+        label: "Registrar en Attio",
+        icon: "🏢",
+        tone: "info",
+        eventTypes: ["attio_deal_created", "attio_deal_merged"],
+        col: 1,
+        row: 1,
+      },
+      {
+        id: "needs_review",
+        label: "Revisión humana",
+        icon: "🔎",
+        tone: "warning",
+        eventTypes: ["attio_needs_review"],
+        col: 2,
+        row: 0,
+      },
+      {
+        id: "queue",
+        label: "Cola (EU)",
+        icon: "⏳",
+        tone: "progress",
+        eventTypes: ["first_reply_queued"],
+        col: 2,
+        row: 2,
+      },
+      {
+        id: "sent1",
+        label: "1ª respuesta enviada",
+        icon: "📨",
+        tone: "progress",
+        eventTypes: ["first_reply_sent"],
+        col: 3,
+        row: 2,
+      },
+      {
+        id: "draft",
+        label: "Founder responde → borrador",
+        icon: "💬",
+        tone: "progress",
+        eventTypes: ["reply_drafted"],
+        col: 4,
+        row: 2,
+      },
+      {
+        id: "approved",
+        label: "Aprobada y enviada",
+        icon: "✅",
+        tone: "success",
+        eventTypes: ["approval_sent"],
+        col: 5,
+        row: 1,
+      },
+      {
+        id: "rejected",
+        label: "Rechazada",
+        icon: "🚫",
+        tone: "critical",
+        eventTypes: ["approval_rejected"],
+        col: 5,
+        row: 2,
+      },
+      {
+        id: "escalated",
+        label: "Escalado",
+        icon: "🙋",
+        tone: "warning",
+        eventTypes: ["reply_escalated"],
+        col: 5,
+        row: 3,
+      },
+      {
+        id: "outbound_req",
+        label: "Equipo pide contactar founder → borrador",
+        icon: "✍️",
+        tone: "progress",
+        eventTypes: ["outbound_drafted"],
+        col: 3,
+        row: 0,
+      },
+      {
+        id: "outbound_sent",
+        label: "Correo nuevo enviado",
+        icon: "📤",
+        tone: "success",
+        eventTypes: ["outbound_sent"],
+        col: 4,
+        row: 0,
+      },
     ],
     edges: [
       { from: "intake", to: "attio" },
@@ -311,17 +436,105 @@ export const AGENT_FLOWS: Record<string, { nodes: FlowNode[]; edges: FlowEdge[] 
   },
   events: {
     nodes: [
-      { id: "email", label: "Correo a events@", icon: "📧", tone: "neutral", eventTypes: [], col: 0, row: 0 },
-      { id: "exa", label: "Búsqueda semanal (Exa)", icon: "🔎", tone: "neutral", eventTypes: [], col: 0, row: 2 },
-      { id: "rejected", label: "Remitente no autorizado", icon: "🛡️", tone: "warning", eventTypes: ["event_remitente_rechazado"], col: 1, row: 0 },
-      { id: "judge", label: "El agente evalúa", icon: "🧠", tone: "info", eventTypes: ["event_publicado", "event_descartado", "event_duplicado"], col: 1, row: 1 },
-      { id: "discarded", label: "Descartado", icon: "🗑️", tone: "neutral", eventTypes: ["event_descartado"], col: 2, row: 0 },
-      { id: "published", label: "Guardado en el hub", icon: "📅", tone: "progress", eventTypes: ["event_publicado"], col: 2, row: 1 },
-      { id: "duplicate", label: "Duplicado", icon: "🔁", tone: "neutral", eventTypes: ["event_duplicado"], col: 2, row: 2 },
-      { id: "no_date", label: "Sin fecha → aviso en #events", icon: "⚠️", tone: "warning", eventTypes: ["event_sin_fecha_avisado"], col: 3, row: 0 },
-      { id: "posted", label: "#events + Calendar", icon: "💬", tone: "progress", eventTypes: ["event_slack_posted"], col: 3, row: 1 },
-      { id: "voy", label: "Voy → invitación", icon: "✅", tone: "success", eventTypes: ["event_rsvp_voy"], col: 4, row: 0 },
-      { id: "no_voy", label: "No voy", icon: "👋", tone: "neutral", eventTypes: ["event_rsvp_no_voy"], col: 4, row: 2 },
+      {
+        id: "email",
+        label: "Correo a events@",
+        icon: "📧",
+        tone: "neutral",
+        eventTypes: [],
+        col: 0,
+        row: 0,
+      },
+      {
+        id: "exa",
+        label: "Búsqueda semanal (Exa)",
+        icon: "🔎",
+        tone: "neutral",
+        eventTypes: [],
+        col: 0,
+        row: 2,
+      },
+      {
+        id: "rejected",
+        label: "Remitente no autorizado",
+        icon: "🛡️",
+        tone: "warning",
+        eventTypes: ["event_remitente_rechazado"],
+        col: 1,
+        row: 0,
+      },
+      {
+        id: "judge",
+        label: "El agente evalúa",
+        icon: "🧠",
+        tone: "info",
+        eventTypes: ["event_publicado", "event_descartado", "event_duplicado"],
+        col: 1,
+        row: 1,
+      },
+      {
+        id: "discarded",
+        label: "Descartado",
+        icon: "🗑️",
+        tone: "neutral",
+        eventTypes: ["event_descartado"],
+        col: 2,
+        row: 0,
+      },
+      {
+        id: "published",
+        label: "Guardado en el hub",
+        icon: "📅",
+        tone: "progress",
+        eventTypes: ["event_publicado"],
+        col: 2,
+        row: 1,
+      },
+      {
+        id: "duplicate",
+        label: "Duplicado",
+        icon: "🔁",
+        tone: "neutral",
+        eventTypes: ["event_duplicado"],
+        col: 2,
+        row: 2,
+      },
+      {
+        id: "no_date",
+        label: "Sin fecha → aviso en #events",
+        icon: "⚠️",
+        tone: "warning",
+        eventTypes: ["event_sin_fecha_avisado"],
+        col: 3,
+        row: 0,
+      },
+      {
+        id: "posted",
+        label: "#events + Calendar",
+        icon: "💬",
+        tone: "progress",
+        eventTypes: ["event_slack_posted"],
+        col: 3,
+        row: 1,
+      },
+      {
+        id: "voy",
+        label: "Voy → invitación",
+        icon: "✅",
+        tone: "success",
+        eventTypes: ["event_rsvp_voy"],
+        col: 4,
+        row: 0,
+      },
+      {
+        id: "no_voy",
+        label: "No voy",
+        icon: "👋",
+        tone: "neutral",
+        eventTypes: ["event_rsvp_no_voy"],
+        col: 4,
+        row: 2,
+      },
     ],
     edges: [
       { from: "email", to: "rejected" },
@@ -338,14 +551,78 @@ export const AGENT_FLOWS: Record<string, { nodes: FlowNode[]; edges: FlowEdge[] 
   },
   invoices: {
     nodes: [
-      { id: "remind", label: "Día 25: recordatorio en #facturas", icon: "🔔", tone: "neutral", eventTypes: ["factura_recordatorio"], col: 0, row: 0 },
-      { id: "web", label: "Las busca en la web", icon: "🌐", tone: "neutral", eventTypes: [], col: 1, row: 1 },
-      { id: "gmail", label: "Facturas por email (Gmail de Carlos)", icon: "📧", tone: "neutral", eventTypes: [], col: 1, row: 2 },
-      { id: "upload", label: "PDFs subidos a #facturas", icon: "📎", tone: "neutral", eventTypes: [], col: 1, row: 0 },
-      { id: "learned", label: "Formato de nombre nuevo", icon: "🧠", tone: "info", eventTypes: ["factura_patron_aprendido"], col: 2, row: 0 },
-      { id: "collect", label: "Último día: junta y renombra", icon: "🧾", tone: "info", eventTypes: [], col: 2, row: 1 },
-      { id: "sent", label: "Enviadas a Carmen", icon: "📤", tone: "success", eventTypes: ["factura_enviada"], col: 3, row: 1 },
-      { id: "missing", label: "Faltan → siguiente envío", icon: "⏳", tone: "warning", eventTypes: ["factura_falta"], col: 3, row: 2 },
+      {
+        id: "remind",
+        label: "Día 25: recordatorio en #facturas",
+        icon: "🔔",
+        tone: "neutral",
+        eventTypes: ["factura_recordatorio"],
+        col: 0,
+        row: 0,
+      },
+      {
+        id: "web",
+        label: "Las busca en la web",
+        icon: "🌐",
+        tone: "neutral",
+        eventTypes: [],
+        col: 1,
+        row: 1,
+      },
+      {
+        id: "gmail",
+        label: "Facturas por email (Gmail de Carlos)",
+        icon: "📧",
+        tone: "neutral",
+        eventTypes: [],
+        col: 1,
+        row: 2,
+      },
+      {
+        id: "upload",
+        label: "PDFs subidos a #facturas",
+        icon: "📎",
+        tone: "neutral",
+        eventTypes: [],
+        col: 1,
+        row: 0,
+      },
+      {
+        id: "learned",
+        label: "Formato de nombre nuevo",
+        icon: "🧠",
+        tone: "info",
+        eventTypes: ["factura_patron_aprendido"],
+        col: 2,
+        row: 0,
+      },
+      {
+        id: "collect",
+        label: "Último día: junta y renombra",
+        icon: "🧾",
+        tone: "info",
+        eventTypes: [],
+        col: 2,
+        row: 1,
+      },
+      {
+        id: "sent",
+        label: "Enviadas a Carmen",
+        icon: "📤",
+        tone: "success",
+        eventTypes: ["factura_enviada"],
+        col: 3,
+        row: 1,
+      },
+      {
+        id: "missing",
+        label: "Faltan → siguiente envío",
+        icon: "⏳",
+        tone: "warning",
+        eventTypes: ["factura_falta"],
+        col: 3,
+        row: 2,
+      },
     ],
     edges: [
       { from: "remind", to: "upload" },
@@ -359,9 +636,33 @@ export const AGENT_FLOWS: Record<string, { nodes: FlowNode[]; edges: FlowEdge[] 
   },
   "infra-watch": {
     nodes: [
-      { id: "github", label: "Alertas de seguridad de GitHub", icon: "🛡️", tone: "neutral", eventTypes: [], col: 0, row: 0 },
-      { id: "vps", label: "Versiones del software del VPS", icon: "🖥️", tone: "neutral", eventTypes: [], col: 0, row: 1 },
-      { id: "report", label: "Lunes 9:00: DM a Carlos", icon: "🔍", tone: "success", eventTypes: ["infra_report_sent"], col: 1, row: 0 },
+      {
+        id: "github",
+        label: "Alertas de seguridad de GitHub",
+        icon: "🛡️",
+        tone: "neutral",
+        eventTypes: [],
+        col: 0,
+        row: 0,
+      },
+      {
+        id: "vps",
+        label: "Versiones del software del VPS",
+        icon: "🖥️",
+        tone: "neutral",
+        eventTypes: [],
+        col: 0,
+        row: 1,
+      },
+      {
+        id: "report",
+        label: "Lunes 9:00: DM a Carlos",
+        icon: "🔍",
+        tone: "success",
+        eventTypes: ["infra_report_sent"],
+        col: 1,
+        row: 0,
+      },
     ],
     edges: [
       { from: "github", to: "report" },
@@ -370,9 +671,33 @@ export const AGENT_FLOWS: Record<string, { nodes: FlowNode[]; edges: FlowEdge[] 
   },
   "dm-router": {
     nodes: [
-      { id: "dm", label: "Privado al bot Maru", icon: "💬", tone: "neutral", eventTypes: [], col: 0, row: 0 },
-      { id: "routed", label: "Pasado al agente (eventos / inbound / CRM)", icon: "🛎️", tone: "success", eventTypes: ["dm_routed"], col: 1, row: 0 },
-      { id: "error", label: "No se pudo pasar", icon: "⚠️", tone: "warning", eventTypes: ["dm_route_error"], col: 1, row: 1 },
+      {
+        id: "dm",
+        label: "Privado al bot Maru",
+        icon: "💬",
+        tone: "neutral",
+        eventTypes: [],
+        col: 0,
+        row: 0,
+      },
+      {
+        id: "routed",
+        label: "Pasado al agente (eventos / inbound / CRM / tareas)",
+        icon: "🛎️",
+        tone: "success",
+        eventTypes: ["dm_routed"],
+        col: 1,
+        row: 0,
+      },
+      {
+        id: "error",
+        label: "No se pudo pasar",
+        icon: "⚠️",
+        tone: "warning",
+        eventTypes: ["dm_route_error"],
+        col: 1,
+        row: 1,
+      },
     ],
     edges: [
       { from: "dm", to: "routed" },
@@ -381,12 +706,60 @@ export const AGENT_FLOWS: Record<string, { nodes: FlowNode[]; edges: FlowEdge[] 
   },
   "crm-cleanup": {
     nodes: [
-      { id: "attio", label: "Lunes: lee Attio", icon: "🏢", tone: "neutral", eventTypes: [], col: 0, row: 1 },
-      { id: "digest", label: "DM a Carlos con duplicados", icon: "🧹", tone: "info", eventTypes: ["crm_dup_digest_sent"], col: 1, row: 1 },
-      { id: "text", label: "Carlos contesta por escrito → confirmación", icon: "📝", tone: "progress", eventTypes: ["crm_dm_proposed"], col: 2, row: 0 },
-      { id: "merged", label: "Fusionado en Attio", icon: "🔗", tone: "success", eventTypes: ["crm_dup_merged"], col: 3, row: 0 },
-      { id: "rejected", label: "No son duplicados", icon: "🚫", tone: "neutral", eventTypes: ["crm_dup_rejected"], col: 3, row: 1 },
-      { id: "skipped", label: "No fusionado (cambió algo)", icon: "⚠️", tone: "warning", eventTypes: ["crm_dup_merge_skipped"], col: 3, row: 2 },
+      {
+        id: "attio",
+        label: "Lunes: lee Attio",
+        icon: "🏢",
+        tone: "neutral",
+        eventTypes: [],
+        col: 0,
+        row: 1,
+      },
+      {
+        id: "digest",
+        label: "DM a Carlos con duplicados",
+        icon: "🧹",
+        tone: "info",
+        eventTypes: ["crm_dup_digest_sent"],
+        col: 1,
+        row: 1,
+      },
+      {
+        id: "text",
+        label: "Carlos contesta por escrito → confirmación",
+        icon: "📝",
+        tone: "progress",
+        eventTypes: ["crm_dm_proposed"],
+        col: 2,
+        row: 0,
+      },
+      {
+        id: "merged",
+        label: "Fusionado en Attio",
+        icon: "🔗",
+        tone: "success",
+        eventTypes: ["crm_dup_merged"],
+        col: 3,
+        row: 0,
+      },
+      {
+        id: "rejected",
+        label: "No son duplicados",
+        icon: "🚫",
+        tone: "neutral",
+        eventTypes: ["crm_dup_rejected"],
+        col: 3,
+        row: 1,
+      },
+      {
+        id: "skipped",
+        label: "No fusionado (cambió algo)",
+        icon: "⚠️",
+        tone: "warning",
+        eventTypes: ["crm_dup_merge_skipped"],
+        col: 3,
+        row: 2,
+      },
     ],
     edges: [
       { from: "attio", to: "digest" },
@@ -398,21 +771,170 @@ export const AGENT_FLOWS: Record<string, { nodes: FlowNode[]; edges: FlowEdge[] 
       { from: "text", to: "rejected" },
     ],
   },
+  tasks: {
+    nodes: [
+      {
+        id: "dm",
+        label: "Privado a Maru",
+        icon: "💬",
+        tone: "neutral",
+        eventTypes: [],
+        col: 0,
+        row: 1,
+      },
+      {
+        id: "created",
+        label: "Tarea apuntada",
+        icon: "📝",
+        tone: "success",
+        eventTypes: ["task_created"],
+        col: 1,
+        row: 0,
+      },
+      {
+        id: "moved",
+        label: "Movida de día",
+        icon: "📆",
+        tone: "info",
+        eventTypes: ["task_moved"],
+        col: 1,
+        row: 1,
+      },
+      {
+        id: "done",
+        label: "Hecha",
+        icon: "✅",
+        tone: "success",
+        eventTypes: ["task_done", "task_reopened"],
+        col: 1,
+        row: 2,
+      },
+    ],
+    edges: [
+      { from: "dm", to: "created" },
+      { from: "dm", to: "moved" },
+      { from: "dm", to: "done" },
+    ],
+  },
   "maru-outbound": {
     nodes: [
-      { id: "sourced", label: "Buscador (Exa)", icon: "🔎", tone: "neutral", eventTypes: ["maru_sourced"], col: 0, row: 1 },
-      { id: "discarded", label: "No encaja", icon: "🗑️", tone: "neutral", eventTypes: ["maru_discarded"], col: 1, row: 0 },
-      { id: "qualified", label: "Filtro: encaja", icon: "✅", tone: "info", eventTypes: ["maru_qualified"], col: 1, row: 1 },
-      { id: "duplicate", label: "Ya en Attio", icon: "🔁", tone: "neutral", eventTypes: ["maru_duplicate"], col: 2, row: 0 },
-      { id: "enriched", label: "Investigador: resumen", icon: "🧠", tone: "info", eventTypes: ["maru_enriched"], col: 2, row: 1 },
-      { id: "approval", label: "Redactor → DM a Carlos", icon: "📝", tone: "progress", eventTypes: ["maru_approval_requested"], col: 3, row: 1 },
-      { id: "rejected", label: "Rechazado → se reescribe", icon: "✏️", tone: "warning", eventTypes: ["maru_rejected"], col: 3, row: 2 },
-      { id: "dropped", label: "Descartado por Carlos", icon: "🚫", tone: "critical", eventTypes: ["maru_discarded_by_carlos"], col: 4, row: 2 },
-      { id: "approved", label: "Aprobado", icon: "👍", tone: "progress", eventTypes: ["maru_approved"], col: 4, row: 1 },
-      { id: "sent", label: "Agente de LinkedIn: enviado", icon: "💼", tone: "progress", eventTypes: ["maru_linkedin_sent"], col: 5, row: 1 },
-      { id: "brake", label: "Freno de LinkedIn", icon: "🛑", tone: "critical", eventTypes: ["maru_brake", "maru_parked"], col: 5, row: 0 },
-      { id: "reply", label: "Contesta → conversación", icon: "💬", tone: "progress", eventTypes: ["maru_reply_received"], col: 6, row: 1 },
-      { id: "call", label: "Llamada agendada", icon: "📞", tone: "success", eventTypes: ["maru_call_booked"], col: 7, row: 1 },
+      {
+        id: "sourced",
+        label: "Buscador (Exa)",
+        icon: "🔎",
+        tone: "neutral",
+        eventTypes: ["maru_sourced"],
+        col: 0,
+        row: 1,
+      },
+      {
+        id: "discarded",
+        label: "No encaja",
+        icon: "🗑️",
+        tone: "neutral",
+        eventTypes: ["maru_discarded"],
+        col: 1,
+        row: 0,
+      },
+      {
+        id: "qualified",
+        label: "Filtro: encaja",
+        icon: "✅",
+        tone: "info",
+        eventTypes: ["maru_qualified"],
+        col: 1,
+        row: 1,
+      },
+      {
+        id: "duplicate",
+        label: "Ya en Attio",
+        icon: "🔁",
+        tone: "neutral",
+        eventTypes: ["maru_duplicate"],
+        col: 2,
+        row: 0,
+      },
+      {
+        id: "enriched",
+        label: "Investigador: resumen",
+        icon: "🧠",
+        tone: "info",
+        eventTypes: ["maru_enriched"],
+        col: 2,
+        row: 1,
+      },
+      {
+        id: "approval",
+        label: "Redactor → DM a Carlos",
+        icon: "📝",
+        tone: "progress",
+        eventTypes: ["maru_approval_requested"],
+        col: 3,
+        row: 1,
+      },
+      {
+        id: "rejected",
+        label: "Rechazado → se reescribe",
+        icon: "✏️",
+        tone: "warning",
+        eventTypes: ["maru_rejected"],
+        col: 3,
+        row: 2,
+      },
+      {
+        id: "dropped",
+        label: "Descartado por Carlos",
+        icon: "🚫",
+        tone: "critical",
+        eventTypes: ["maru_discarded_by_carlos"],
+        col: 4,
+        row: 2,
+      },
+      {
+        id: "approved",
+        label: "Aprobado",
+        icon: "👍",
+        tone: "progress",
+        eventTypes: ["maru_approved"],
+        col: 4,
+        row: 1,
+      },
+      {
+        id: "sent",
+        label: "Agente de LinkedIn: enviado",
+        icon: "💼",
+        tone: "progress",
+        eventTypes: ["maru_linkedin_sent"],
+        col: 5,
+        row: 1,
+      },
+      {
+        id: "brake",
+        label: "Freno de LinkedIn",
+        icon: "🛑",
+        tone: "critical",
+        eventTypes: ["maru_brake", "maru_parked"],
+        col: 5,
+        row: 0,
+      },
+      {
+        id: "reply",
+        label: "Contesta → conversación",
+        icon: "💬",
+        tone: "progress",
+        eventTypes: ["maru_reply_received"],
+        col: 6,
+        row: 1,
+      },
+      {
+        id: "call",
+        label: "Llamada agendada",
+        icon: "📞",
+        tone: "success",
+        eventTypes: ["maru_call_booked"],
+        col: 7,
+        row: 1,
+      },
     ],
     edges: [
       { from: "sourced", to: "discarded" },

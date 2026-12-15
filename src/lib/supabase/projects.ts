@@ -7,6 +7,7 @@ import type {
   ProjectHealth,
   ProjectOwner,
   ProjectPriority,
+  ProjectTask,
 } from "@/lib/projects";
 import type { Team } from "@/lib/teams";
 import { hubDb } from "@/lib/supabase/hub";
@@ -22,7 +23,12 @@ type TaskRow = {
   due_date: string | null;
 };
 type DocRow = { id: string; label: string; url: string; position: number };
-type OwnerRow = { id: string; full_name: string | null; email: string; avatar_url: string | null };
+type OwnerRow = {
+  id: string;
+  full_name: string | null;
+  email: string;
+  avatar_url: string | null;
+};
 type ProjectRow = {
   id: string;
   title: string;
@@ -43,7 +49,8 @@ type ProjectRow = {
   project_docs: DocRow[] | null;
 };
 
-const byPos = <T extends { position: number }>(a: T, b: T) => a.position - b.position;
+const byPos = <T extends { position: number }>(a: T, b: T) =>
+  a.position - b.position;
 
 export const getProjectColumns = cache(async (): Promise<ProjectColumn[]> => {
   const { data, error } = await hubDb
@@ -61,7 +68,12 @@ export const getProjectColumns = cache(async (): Promise<ProjectColumn[]> => {
 
 function toOwner(r: OwnerRow | null): ProjectOwner | null {
   if (!r) return null;
-  return { id: r.id, name: r.full_name, email: r.email, avatarUrl: r.avatar_url };
+  return {
+    id: r.id,
+    name: r.full_name,
+    email: r.email,
+    avatarUrl: r.avatar_url,
+  };
 }
 
 export const getProjects = cache(async (): Promise<Project[]> => {
@@ -110,7 +122,33 @@ export const getProjects = cache(async (): Promise<Project[]> => {
         owner: toOwner(t.owner),
         dueDate: t.due_date,
       })),
-    docs: ((p.project_docs ?? []) as DocRow[]).slice().sort(byPos) as ProjectDoc[],
+    docs: ((p.project_docs ?? []) as DocRow[])
+      .slice()
+      .sort(byPos) as ProjectDoc[],
+  }));
+});
+
+/**
+ * Iniciativas sin proyecto (las crea el agente Tareas cuando alguien apunta algo por privado a Maru sin decir
+ * de qué proyecto es, 2026-12-15). Solo pendientes o con fecha reciente: la vista Semana las muestra aparte.
+ */
+export const getLooseTasks = cache(async (): Promise<ProjectTask[]> => {
+  const { data, error } = await hubDb
+    .from("project_tasks")
+    .select(
+      "id, label, done, position, owner_id, due_date, owner:members!project_tasks_owner_id_fkey(id, full_name, email, avatar_url)",
+    )
+    .is("project_id", null)
+    .order("created_at");
+  if (error) throw new Error(`getLooseTasks: ${error.message}`);
+  return ((data ?? []) as unknown as TaskRow[]).map((t) => ({
+    id: t.id,
+    label: t.label,
+    done: t.done,
+    position: t.position,
+    ownerId: t.owner_id,
+    owner: toOwner(t.owner),
+    dueDate: t.due_date,
   }));
 });
 
