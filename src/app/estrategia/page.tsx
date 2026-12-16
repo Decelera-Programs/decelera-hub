@@ -4,6 +4,7 @@ import { StrategyDashboard } from "@/components/strategy/StrategyDashboard";
 import { requireMember } from "@/lib/hub";
 import type { OkrProject } from "@/lib/okr";
 import { getOkrItems } from "@/lib/supabase/okr";
+import { getLiveOkrValues } from "@/lib/supabase/okr-live";
 import { getProjectColumns, getProjects } from "@/lib/supabase/projects";
 import type { StrategyView } from "@/components/strategy/StrategyDashboard";
 
@@ -19,7 +20,14 @@ export default async function EstrategiaPage({
   // Dos vistas (Carlos 2026-12-16): "Por prioridad" (proyectos de cada objetivo) y "Por OKR" (los números).
   // Por defecto, "Por OKR" (Carlos 2026-12-16).
   const initialView: StrategyView = vista === "prioridad" ? "prioridad" : "okr";
-  const [items, projects, columns] = await Promise.all([getOkrItems(), getProjects(), getProjectColumns()]);
+  const [rawItems, projects, columns, live] = await Promise.all([
+    getOkrItems(),
+    getProjects(),
+    getProjectColumns(),
+    getLiveOkrValues(),
+  ]);
+  // Datos en directo (p.ej. leads por semana desde Attio), solo para mostrar: no se guardan.
+  const items = rawItems.map((it) => (live[it.code] ? { ...it, live: live[it.code] } : it));
   const colLabel = new Map(columns.map((c) => [c.id, c.label]));
 
   const okrProjects: OkrProject[] = projects.map((p) => ({

@@ -32,6 +32,10 @@ type Props = {
   onDelete: (id: string) => void;
 };
 
+function fmtDay(iso: string): string {
+  return new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`)).replace(".", "");
+}
+
 const label = "text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]";
 const field =
   "w-full rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-2.5 py-1.5 text-sm text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--brand-sea)]";
@@ -137,13 +141,36 @@ export function OkrDrawer({
             {hasMetric && (
               <div className="flex items-baseline justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-4 py-3">
                 <div>
-                  <p className={label}>{node.valueQuarter != null ? `Dato ${QUARTER_LABEL[node.valueQuarter]}` : "Punto de partida"}</p>
+                  <p className={label}>
+                    {node.valueQuarter != null
+                      ? `Dato ${QUARTER_LABEL[node.valueQuarter]}`
+                      : item.live
+                        ? `Semana del ${fmtDay(item.live.asOf)}`
+                        : "Punto de partida"}
+                  </p>
                   <p className="text-2xl font-semibold tabular-nums text-[var(--text-primary)]">{fmtValue(node.value, item.unit)}</p>
                 </div>
                 <div className="text-right">
                   <p className={label}>Meta {item.direction === "down" ? "(menos es mejor)" : ""}</p>
                   <p className="text-2xl font-semibold tabular-nums text-[var(--text-muted)]">{fmtValue(item.target, item.unit)}</p>
                 </div>
+              </div>
+            )}
+            {item.live && item.live.history.length > 1 && (
+              <div>
+                <p className={`${label} mb-1.5`}>Últimas {item.live.history.length} semanas</p>
+                <div className="flex items-end gap-1" aria-label={item.live.history.map((h) => `${fmtDay(h.weekStart)}: ${h.value}`).join(", ")}>
+                  {item.live.history.map((h) => {
+                    const max = Math.max(item.target ?? 0, ...item.live!.history.map((x) => x.value), 1);
+                    return (
+                      <div key={h.weekStart} className="flex flex-1 flex-col items-center gap-1" title={`Semana del ${fmtDay(h.weekStart)}: ${h.value}`}>
+                        <span className="text-[10px] tabular-nums text-[var(--text-secondary)]">{h.value}</span>
+                        <div className="w-full rounded-sm bg-[var(--brand-sea)]" style={{ height: `${Math.max(2, Math.round((h.value / max) * 56))}px` }} />
+                      </div>
+                    );
+                  })}
+                </div>
+                {item.target != null && <p className="mt-1 text-[10px] text-[var(--text-muted)]">Meta: {fmtValue(item.target, item.unit)} · la escala llega a la meta</p>}
               </div>
             )}
             {/* De dónde sale el dato (Carlos 2026-12-16): ver src/lib/okr-sources.ts. */}

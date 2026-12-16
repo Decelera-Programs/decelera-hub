@@ -20,7 +20,8 @@ export type OkrSource = { kind: OkrSourceKind; connected?: boolean; note?: strin
 const SOURCES: Record<string, OkrSource> = {
   // Inversión: lo que Attio ya permite contar.
   "1.2.1": { kind: "attio", note: "Deals en estado Invested" },
-  "1.2.5": { kind: "attio", note: "Deals creados cada semana" },
+  // Conectado en directo el 2026-12-16 (Carlos): src/lib/supabase/okr-live.ts.
+  "1.2.5": { kind: "attio", connected: true, note: "Deals creados en Attio la última semana completa" },
   "1.2.6": { kind: "attio", note: "Deals con informe de pre-comité" },
   "1.2.7": { kind: "attio", note: "Campo Reference de los deals invertidos" },
   "1.2.8": { kind: "attio", note: "Campo Fund = Europe de los deals invertidos" },

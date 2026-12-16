@@ -24,6 +24,14 @@ export const UNIT_LABEL: Record<OkrUnit, string> = {
   score: "Puntuación",
 };
 
+/** Dato calculado en directo (p.ej. desde Attio), ver src/lib/supabase/okr-live.ts. */
+export type OkrLive = {
+  value: number;
+  /** Inicio del periodo del dato (YYYY-MM-DD), p.ej. el lunes de la semana contada. */
+  asOf: string;
+  history: { weekStart: string; value: number }[];
+};
+
 export type OkrItem = {
   id: string;
   year: number;
@@ -45,6 +53,8 @@ export type OkrItem = {
   notes: string;
   /** Proyectos del Hub enlazados a este nodo. */
   projectIds: string[];
+  /** Dato en directo, si su fuente está conectada (no se guarda en la base de datos). */
+  live?: OkrLive;
 };
 
 /** Proyecto del Hub reducido a lo que necesita la vista. */
@@ -203,7 +213,8 @@ export function buildOkrTree(
     const start = startOf(item);
     const last = latestActual(item);
     const hasOwn = start != null && item.target != null;
-    const value = last ? last.value : item.baseline;
+    // Manda el dato real apuntado a mano; si no hay, el dato en directo; si no, el punto de partida.
+    const value = last ? last.value : (item.live?.value ?? item.baseline);
 
     const ownProgress = hasOwn && value != null ? fraction(value, start!, item.target!, item.direction) : null;
     const exp = hasOwn ? expectedValue(item, pos) : null;
@@ -219,7 +230,7 @@ export function buildOkrTree(
     const childClosed = children.map((c) => c.closedExpected).filter((x): x is number => x != null);
 
     // Con datos reales, manda la métrica propia; sin ellos y con hijos medibles, la media de los hijos.
-    const useOwn = hasOwn && (last != null || childProgress.length === 0);
+    const useOwn = hasOwn && (last != null || item.live != null || childProgress.length === 0);
     const progress = useOwn ? ownProgress : (mean(childProgress) ?? ownProgress);
     const expected = useOwn ? ownExpected : (mean(childExpected) ?? ownExpected);
     const closedExpected = useOwn ? ownClosed : (mean(childClosed) ?? ownClosed);
