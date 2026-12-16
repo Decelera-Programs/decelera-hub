@@ -17,7 +17,8 @@ export default async function EstrategiaPage({
   const member = await requireMember();
   const { vista } = await searchParams;
   // Dos vistas (Carlos 2026-12-16): "Por prioridad" (proyectos de cada objetivo) y "Por OKR" (los números).
-  const initialView: StrategyView = vista === "okr" ? "okr" : "prioridad";
+  // Por defecto, "Por OKR" (Carlos 2026-12-16).
+  const initialView: StrategyView = vista === "prioridad" ? "prioridad" : "okr";
   const [items, projects, columns] = await Promise.all([getOkrItems(), getProjects(), getProjectColumns()]);
   const colLabel = new Map(columns.map((c) => [c.id, c.label]));
 
