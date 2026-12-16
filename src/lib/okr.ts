@@ -56,6 +56,14 @@ export type OkrProject = {
   tasksDone: number;
   tasksTotal: number;
   endDate: string | null;
+  /** Para la vista "Por prioridad" (2026-12-16). */
+  ownerName: string | null;
+  columnLabel: string | null;
+  /** Objetivo raíz del que cuelga (prioridad estratégica) o null. */
+  priorityId: string | null;
+  okrIds: string[];
+  /** En curso: ni en la columna Done ni con salud "done". */
+  active: boolean;
 };
 
 export type OkrStatus = "done" | "on_track" | "at_risk" | "off_track" | "pending" | "none";

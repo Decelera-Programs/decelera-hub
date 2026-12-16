@@ -1,0 +1,53 @@
+/**
+ * De dónde sale el dato de cada KR / SKR (vista /estrategia → "Por OKR").
+ *
+ * Carlos 2026-12-16, proyecto "[Brain] Estrategia y OKR": mapa de fuentes hecho leyendo Attio (historico.deals).
+ * Este archivo NO define los OKR (metas, unidades y responsables son de sus responsables): solo dice de dónde
+ * sale cada número. Va por `code` porque es lo que el equipo usa para hablar de cada KR; si se renumera un
+ * KR, hay que actualizar aquí su código.
+ *
+ * - attio: el dato existe en Attio. `connected` pasa a true cuando la sincronización automática lo escribe
+ *   en `hub.okr_items` (tarea "Automatizar: datos de inversión desde Attio"); hasta entonces sale como
+ *   "Attio · por conectar".
+ * - manual: lo pone el responsable (los hitos Sí/No y lo que no está en ningún sistema).
+ * - none: hoy no hay fuente; `note` dice qué falta.
+ */
+import type { OkrItem } from "@/lib/okr";
+
+export type OkrSourceKind = "attio" | "manual" | "none";
+export type OkrSource = { kind: OkrSourceKind; connected?: boolean; note?: string };
+
+const SOURCES: Record<string, OkrSource> = {
+  // Inversión: lo que Attio ya permite contar.
+  "1.2.1": { kind: "attio", note: "Deals en estado Invested" },
+  "1.2.5": { kind: "attio", note: "Deals creados cada semana" },
+  "1.2.6": { kind: "attio", note: "Deals con informe de pre-comité" },
+  "1.2.7": { kind: "attio", note: "Campo Reference de los deals invertidos" },
+  "1.2.8": { kind: "attio", note: "Campo Fund = Europe de los deals invertidos" },
+  // Inversión: Attio tiene el campo pero no sirve tal como está.
+  "1": { kind: "none", note: "Faltan importes invertidos en Attio" },
+  "1.1": { kind: "none", note: "Faltan importes invertidos en Attio" },
+  "1.2": { kind: "none", note: "Faltan importes invertidos en Attio" },
+  "1.3": { kind: "none", note: "Faltan importes y marca de follow-on en Attio" },
+  "1.3.2": { kind: "none", note: "Falta marca de follow-on en Attio" },
+  "1.2.2": { kind: "none", note: "Faltan fechas de cambio de estado" },
+  "1.2.10": { kind: "none", note: "Falta % de participación en Attio" },
+  "1.2.9": { kind: "manual" },
+};
+
+export const SOURCE_LABEL: Record<OkrSourceKind, string> = {
+  attio: "Attio",
+  manual: "Lo pone el responsable",
+  none: "Sin fuente aún",
+};
+
+/** Fuente de un nodo: la del mapa; si no está, los hitos Sí/No los marca el responsable y el resto no tiene. */
+export function sourceOf(item: Pick<OkrItem, "code" | "unit">): OkrSource {
+  return SOURCES[item.code] ?? (item.unit === "bool" ? { kind: "manual" } : { kind: "none" });
+}
+
+/** Texto corto de la etiqueta. */
+export function sourceBadge(s: OkrSource): string {
+  if (s.kind === "attio") return s.connected ? "Automático · Attio" : "Attio · por conectar";
+  return SOURCE_LABEL[s.kind];
+}

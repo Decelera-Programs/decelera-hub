@@ -52,6 +52,12 @@ export async function loadProjects(): Promise<{ text: string; items: HubItem[] }
     tasksDone: 0,
     tasksTotal: 0,
     endDate: (p.end_date as string | null) ?? null,
+    // Campos de la vista "Por prioridad": el Brain no los usa (solo el avance de los OKR).
+    ownerName: null,
+    columnLabel: null,
+    priorityId: null,
+    okrIds: [],
+    active: true,
   }));
   const okrTree = buildOkrTree(okrItems, okrProjects, new Date());
   const okrCode = new Map(flattenTree(okrTree).map((n) => [n.item.id, n.item.code]));

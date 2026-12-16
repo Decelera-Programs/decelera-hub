@@ -4,13 +4,22 @@ import { StrategyDashboard } from "@/components/strategy/StrategyDashboard";
 import { requireMember } from "@/lib/hub";
 import type { OkrProject } from "@/lib/okr";
 import { getOkrItems } from "@/lib/supabase/okr";
-import { getProjects } from "@/lib/supabase/projects";
+import { getProjectColumns, getProjects } from "@/lib/supabase/projects";
+import type { StrategyView } from "@/components/strategy/StrategyDashboard";
 
 export const dynamic = "force-dynamic";
 
-export default async function EstrategiaPage() {
+export default async function EstrategiaPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ vista?: string }>;
+}) {
   const member = await requireMember();
-  const [items, projects] = await Promise.all([getOkrItems(), getProjects()]);
+  const { vista } = await searchParams;
+  // Dos vistas (Carlos 2026-12-16): "Por prioridad" (proyectos de cada objetivo) y "Por OKR" (los números).
+  const initialView: StrategyView = vista === "okr" ? "okr" : "prioridad";
+  const [items, projects, columns] = await Promise.all([getOkrItems(), getProjects(), getProjectColumns()]);
+  const colLabel = new Map(columns.map((c) => [c.id, c.label]));
 
   const okrProjects: OkrProject[] = projects.map((p) => ({
     id: p.id,
@@ -20,6 +29,11 @@ export default async function EstrategiaPage() {
     tasksDone: p.tasks.filter((t) => t.done).length,
     tasksTotal: p.tasks.length,
     endDate: p.endDate,
+    ownerName: p.owner?.name ?? null,
+    columnLabel: p.columnId ? (colLabel.get(p.columnId) ?? null) : null,
+    priorityId: p.strategicPriorityId,
+    okrIds: p.okrIds,
+    active: p.health !== "done" && (colLabel.get(p.columnId ?? "") ?? "").toLowerCase() !== "done",
   }));
 
   const user = {
@@ -55,7 +69,7 @@ export default async function EstrategiaPage() {
         </div>
       </header>
 
-      <StrategyDashboard items={items} projects={okrProjects} isAdmin={user.isAdmin} todayIso={todayIso} />
+      <StrategyDashboard items={items} projects={okrProjects} isAdmin={user.isAdmin} todayIso={todayIso} initialView={initialView} />
     </div>
   );
 }

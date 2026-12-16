@@ -15,6 +15,7 @@ import {
   type Quad,
 } from "@/lib/okr";
 import type { OkrPatch } from "@/app/estrategia/actions";
+import { sourceBadge, sourceOf } from "@/lib/okr-sources";
 import { ProgressBar, StatusChip, ValueInput, pct } from "./okr-ui";
 
 type Props = {
@@ -145,6 +146,12 @@ export function OkrDrawer({
                 </div>
               </div>
             )}
+            {/* De dónde sale el dato (Carlos 2026-12-16): ver src/lib/okr-sources.ts. */}
+            <p className="text-xs text-[var(--text-secondary)]">
+              <span className={label}>Dato</span>{" "}
+              <strong className="text-[var(--text-primary)]">{sourceBadge(sourceOf(item))}</strong>
+              {sourceOf(item).note && <> · {sourceOf(item).note}</>}
+            </p>
             {!hasMetric && node.children.length > 0 && (
               <p className="text-xs text-[var(--text-secondary)]">
                 Sin métrica propia: el avance es la media de sus {node.children.length} {node.children[0].item.kind === "kr" ? "KRs" : "SKRs"}.

@@ -8,6 +8,7 @@ import {
   buildOkrTree,
   currentQuarter,
   flattenTree,
+  fmtValue,
   pathTo,
   yearPosition,
   QUARTER_LABEL,
@@ -24,8 +25,28 @@ import {
   updateOkrItem,
   type OkrPatch,
 } from "@/app/estrategia/actions";
+import { sourceBadge, sourceOf, type OkrSourceKind } from "@/lib/okr-sources";
 import { OkrDrawer } from "./OkrDrawer";
+import { PriorityView } from "./PriorityView";
 import { ProgressBar, ProjectDots, StatusChip, ValueGoal, pct } from "./okr-ui";
+
+/** Las dos vistas de /estrategia (Carlos 2026-12-16): por prioridad (proyectos) y por OKR (números). */
+export type StrategyView = "prioridad" | "okr";
+
+const SOURCE_STYLE: Record<OkrSourceKind, { bg: string; ink: string }> = {
+  attio: { bg: "color-mix(in srgb, var(--status-good) 13%, transparent)", ink: "var(--status-good)" },
+  manual: { bg: "color-mix(in srgb, var(--brand-sea) 11%, transparent)", ink: "var(--brand-sea)" },
+  none: { bg: "color-mix(in srgb, var(--status-warning) 14%, transparent)", ink: "var(--status-warning)" },
+};
+
+function SourceBadge({ kind, text, title }: { kind: OkrSourceKind; text: string; title?: string }) {
+  const st = SOURCE_STYLE[kind];
+  return (
+    <span title={title} className="inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: st.bg, color: st.ink }}>
+      {text}
+    </span>
+  );
+}
 
 const ACCENTS = ["var(--brand-sea)", "var(--brand-sun)", "var(--brand-water)", "var(--brand-cloud)"];
 const DAY = 86_400_000;
@@ -35,7 +56,9 @@ export function StrategyDashboard({
   projects,
   isAdmin,
   todayIso,
+  initialView,
 }: {
+  initialView: StrategyView;
   items: OkrItem[];
   projects: OkrProject[];
   isAdmin: boolean;
@@ -55,6 +78,15 @@ export function StrategyDashboard({
   const tree = useMemo(() => buildOkrTree(items, projects, today), [items, projects, today]);
   const all = useMemo(() => flattenTree(tree), [tree]);
   const quarter = currentQuarter(today);
+  // Antes de que empiece el año se compara con la meta de Q1.
+  const goalQuarter = quarter ?? 0;
+
+  const [view, setViewState] = useState<StrategyView>(initialView);
+  const setView = (v: StrategyView) => {
+    setViewState(v);
+    // La vista va en la URL para poder compartir el enlace, sin recargar la página.
+    window.history.replaceState(null, "", v === "okr" ? "?vista=okr" : "?vista=prioridad");
+  };
 
   const [objectiveId, setObjectiveId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -154,14 +186,42 @@ export function StrategyDashboard({
           <div>
             <h1 className="page-title text-2xl tracking-tight text-[var(--text-primary)] sm:text-3xl">Estrategia {OKR_YEAR}</h1>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
-              Cómo avanzan los objetivos de la empresa, sostenidos por lo que medimos y por los proyectos que los mueven.
+              {view === "prioridad"
+                ? "Qué estamos haciendo para cada prioridad y si va bien."
+                : "¿Vamos a llegar a los números? Cada KR con su dato frente a la meta del trimestre."}
             </p>
           </div>
-          <YearLine today={today} />
+          <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
+            <div role="tablist" aria-label="Vista" className="flex rounded-full border border-[var(--border)] bg-[var(--surface-1)] p-1">
+              {(
+                [
+                  ["prioridad", "Por prioridad"],
+                  ["okr", "Por OKR"],
+                ] as const
+              ).map(([v, text]) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === v}
+                  onClick={() => setView(v)}
+                  className="rounded-full px-4 py-2 text-xs font-semibold transition-colors"
+                  style={view === v ? { background: "var(--text-primary)", color: "var(--surface-1)" } : { color: "var(--text-secondary)" }}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+            <YearLine today={today} />
+          </div>
         </div>
 
+        {view === "prioridad" && tree.length > 0 && (
+          <PriorityView tree={tree} projects={projects} accents={ACCENTS} todayIso={todayIso} onOpenOkr={setOpenId} />
+        )}
+
         {/* Resumen en una línea */}
-        {tree.length > 0 && (
+        {view === "okr" && tree.length > 0 && (
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--text-secondary)]">
             {(["off_track", "at_risk", "on_track", "done", "pending", "none"] as OkrStatus[])
               .filter((s) => counts.get(s))
@@ -186,7 +246,7 @@ export function StrategyDashboard({
         )}
 
         {/* Objetivos */}
-        {tree.length === 0 ? (
+        {view === "prioridad" && tree.length > 0 ? null : tree.length === 0 ? (
           <div className="card p-8 text-center text-sm text-[var(--text-secondary)]">
             Todavía no hay OKR cargados.
             {isAdmin && (
@@ -242,12 +302,18 @@ export function StrategyDashboard({
                   </button>
                 </div>
 
+                <div className="mb-2 flex flex-wrap items-center gap-2 px-1 text-[11px] text-[var(--text-secondary)]">
+                  <span>De dónde sale el dato:</span>
+                  <SourceBadge kind="attio" text="Attio" />
+                  <SourceBadge kind="manual" text="Lo pone el responsable" />
+                  <SourceBadge kind="none" text="Sin fuente aún" />
+                </div>
                 <div className="card overflow-hidden">
-                  <div className="hidden grid-cols-[minmax(0,1fr)_110px_170px_150px_64px] items-center gap-3 border-b border-[var(--border)] px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] md:grid">
+                  <div className="hidden grid-cols-[minmax(0,1fr)_150px_170px_130px_64px] items-center gap-3 border-b border-[var(--border)] px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] md:grid">
                     <span>Qué medimos</span>
-                    <span>Responsable</span>
+                    <span>Dato</span>
                     <span>Avance · marca = hoy</span>
-                    <span>Ahora → meta</span>
+                    <span>Ahora → meta {QUARTER_LABEL[goalQuarter]}</span>
                     <span>Proyectos</span>
                   </div>
                   {objective.children.length === 0 && (
@@ -264,10 +330,10 @@ export function StrategyDashboard({
                             {kr.item.group}
                           </p>
                         )}
-                        <Row node={kr} depth={0} expanded={isOpen} onToggle={() => toggle(kr.item.id)} onOpen={() => setOpenId(kr.item.id)} active={openId === kr.item.id} />
+                        <Row node={kr} depth={0} goalQuarter={goalQuarter} expanded={isOpen} onToggle={() => toggle(kr.item.id)} onOpen={() => setOpenId(kr.item.id)} active={openId === kr.item.id} />
                         {isOpen &&
                           kr.children.map((ini) => (
-                            <Row key={ini.item.id} node={ini} depth={1} onOpen={() => setOpenId(ini.item.id)} active={openId === ini.item.id} />
+                            <Row key={ini.item.id} node={ini} depth={1} goalQuarter={goalQuarter} onOpen={() => setOpenId(ini.item.id)} active={openId === ini.item.id} />
                           ))}
                       </div>
                     );
@@ -424,6 +490,7 @@ function ObjectiveCard({
 function Row({
   node,
   depth,
+  goalQuarter,
   expanded,
   onToggle,
   onOpen,
@@ -431,6 +498,7 @@ function Row({
 }: {
   node: OkrNode;
   depth: 0 | 1;
+  goalQuarter: number;
   expanded?: boolean;
   onToggle?: () => void;
   onOpen: () => void;
@@ -438,6 +506,8 @@ function Row({
 }) {
   const { item } = node;
   const hasKids = depth === 0 && node.children.length > 0;
+  const source = sourceOf(item);
+  const quarterGoal = item.targets[goalQuarter] ?? item.target;
   return (
     <div
       role="button"
@@ -446,7 +516,7 @@ function Row({
       onKeyDown={(e) => {
         if (e.key === "Enter") onOpen();
       }}
-      className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-t border-[var(--border)] px-4 py-2.5 transition-colors hover:bg-[var(--row-hover)] md:grid-cols-[minmax(0,1fr)_110px_170px_150px_64px]"
+      className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-t border-[var(--border)] px-4 py-2.5 transition-colors hover:bg-[var(--row-hover)] md:grid-cols-[minmax(0,1fr)_150px_170px_130px_64px]"
       style={{ background: active ? "var(--row-hover)" : depth === 1 ? "var(--row-alt)" : undefined }}
     >
       <div className="flex min-w-0 items-start gap-2" style={{ paddingLeft: depth * 22 }}>
@@ -477,15 +547,24 @@ function Row({
         </span>
       </div>
 
-      <span className="hidden truncate text-xs text-[var(--text-secondary)] md:block">{item.owner}</span>
+      <span className="hidden md:block">
+        <SourceBadge kind={source.kind} text={sourceBadge(source)} title={[source.note, item.owner && `Responsable: ${item.owner}`].filter(Boolean).join(" · ")} />
+      </span>
 
       <div className="col-span-2 flex items-center gap-2 md:col-span-1">
         <ProgressBar progress={node.progress} expected={node.expected} status={node.status} missed={node.missed} />
         <span className="w-9 shrink-0 text-right text-xs font-semibold tabular-nums text-[var(--text-primary)]">{pct(node.progress)}</span>
       </div>
 
-      <span className="hidden text-xs md:block">
-        <ValueGoal node={node} />
+      <span className="hidden whitespace-nowrap text-xs tabular-nums md:block">
+        {quarterGoal == null ? (
+          <span className="text-[var(--text-muted)]">—</span>
+        ) : (
+          <>
+            <strong className="font-semibold text-[var(--text-primary)]">{fmtValue(node.value, item.unit)}</strong>
+            <span className="text-[var(--text-muted)]"> → {fmtValue(quarterGoal, item.unit)}</span>
+          </>
+        )}
       </span>
       <span className="hidden items-center gap-1 md:flex">
         {node.blocked > 0 && (
