@@ -178,20 +178,23 @@ async function committeeKr(now: Date): Promise<OkrLive> {
 
 /**
  * Fondo II = DV II Europa = lista "LPs Fundraising EMEA" de Attio (Carlos 2026-12-17: "te dije que era DV 2, para
- * europa"). La lista de América es otro fondo y no cuenta. Sin fecha límite: se lee la lista tal cual, lo que hay y
- * lo que vaya entrando ("con un filtro de una fecha límite te cargas todo lo que hay ahora").
+ * europa"). La lista de América es otro fondo y no cuenta. 2.3.1 cuenta solo los LPs que entran en la lista desde
+ * el 17/12/2026 (Carlos ese día: "lo que entre a partir de ahora"); los 54 que ya estaban no cuentan.
  * Hoy la lista EMEA no tiene estado ni importe: 2.1, 2.3.2 y 2.3.4 quedan sin conectar hasta que los tenga.
  * Sin nombres en la ficha: son inversores y /estrategia la ve todo el equipo ("estos datos son más sensibles").
  */
+const LP_LEADS_FROM = "2026-12-16T23:00:00Z"; // 17 dic 2026, 00:00 en Madrid
+
 async function lpKrs(now: Date): Promise<Record<string, OkrLive>> {
   const { count, error } = await historico
     .from("lps")
     .select("record_id", { count: "exact", head: true })
     .contains("lists", ["EMEA"])
+    .gte("created_at_emea", LP_LEADS_FROM)
     .is("deleted_at", null);
   if (error) throw new Error(`lpKrs: ${error.message}`);
   return {
-    "2.3.1": { value: count ?? 0, asOf: mondayOf(now), history: [], periodLabel: "LPs en la lista de Europa (EMEA)" },
+    "2.3.1": { value: count ?? 0, asOf: mondayOf(now), history: [], periodLabel: "Nuevos en la lista de Europa desde el 17 dic 2026" },
   };
 }
 
