@@ -34,6 +34,10 @@ export type OkrLive = {
   periodLabel?: string;
   /** Lo que se ha contado (p.ej. nombres de deals), para que el equipo pueda comprobarlo. */
   counted?: string[];
+  /** Periodo de cada barra del historial: semanas (por defecto) o meses. */
+  historyUnit?: "week" | "month";
+  /** Meta de cada barra si no es la del KR (p.ej. 4 al mes en un KR de 38 al año). */
+  historyGoal?: number;
 };
 
 export type OkrItem = {

@@ -18,6 +18,9 @@ import { historico } from "@/lib/supabase";
  * que se lee la tabla con el mismo filtro que la vista (`deleted_at is null`).
  * - 1.2.1 nuevas inversiones: deals en Invested desde el 1 de enero de 2027 (hora de Madrid).
  * - 1.2.7 % por referidos (EMs, portfolio, co-inversores): de esos, Reference = Referral, Portfolio o Investor.
+ * - 1.2.6 compañías a comité (4 al mes, 38 en el año): deals que entran en Pre-committee desde el 1 de enero de
+ *   2027, según `status_history` (historial de estados de Attio, lo guarda la sincronización desde el 2026-12-17).
+ *   Una compañía que vuelve a comité cuenta una vez, en el mes de su primera entrada del año.
  * - 1.2.8 inversiones en Europa: de esos, los de Menorca de este año por `stage` ("Menorca 2027", "Leads Menorca
  *   2027"). Carlos 2026-12-17: Menorca, no Fund = Europe; solo el año de los OKR, no cualquier año; `stage` vale
  *   aunque tenga algún error suelto.
@@ -116,6 +119,55 @@ async function investmentKrs(now: Date): Promise<Record<string, OkrLive>> {
   return out;
 }
 
+type HistoryStep = { status: string; from: string | null };
+
+/** Primer día (YYYY-MM-DD) del mes de `iso`, en hora de Madrid. */
+function monthOf(iso: string): string {
+  return `${new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(new Date(iso)).slice(0, 7)}-01`;
+}
+
+async function committeeKr(now: Date): Promise<OkrLive> {
+  const { data, error } = await historico
+    .from("deals")
+    .select("name, status_history")
+    .is("deleted_at", null)
+    .contains("status_history", [{ status: "Pre-committee" }])
+    .limit(5000);
+  if (error) throw new Error(`committeeKr: ${error.message}`);
+
+  const firstEntry: { name: string; at: string }[] = [];
+  for (const r of (data ?? []) as { name: string | null; status_history: HistoryStep[] | null }[]) {
+    const at = (r.status_history ?? [])
+      .filter((h) => h.status === "Pre-committee" && h.from && h.from >= INVEST_FROM)
+      .map((h) => h.from!)
+      .sort()[0];
+    if (at) firstEntry.push({ name: r.name ?? "(sin nombre)", at });
+  }
+  firstEntry.sort((a, b) => a.at.localeCompare(b.at));
+
+  // Un mes por barra, de enero de 2027 al mes actual (antes de 2027 no hay barras).
+  const counts = new Map<string, number>();
+  const thisMonth = monthOf(now.toISOString());
+  for (let m = 1; m <= 12; m++) {
+    const key = `${OKR_YEAR}-${String(m).padStart(2, "0")}-01`;
+    if (key > thisMonth) break;
+    counts.set(key, 0);
+  }
+  for (const e of firstEntry) {
+    const key = monthOf(e.at);
+    if (counts.has(key)) counts.set(key, counts.get(key)! + 1);
+  }
+  return {
+    value: firstEntry.length,
+    asOf: mondayOf(now),
+    history: [...counts.entries()].map(([weekStart, value]) => ({ weekStart, value })),
+    historyUnit: "month",
+    historyGoal: 4,
+    periodLabel: INVEST_PERIOD,
+    counted: firstEntry.map((e) => e.name),
+  };
+}
+
 /** Valores en directo por código de KR. Si una fuente falla, ese KR se queda sin dato (no rompe la página). */
 export async function getLiveOkrValues(now = new Date()): Promise<Record<string, OkrLive>> {
   const out: Record<string, OkrLive> = {};
@@ -128,6 +180,11 @@ export async function getLiveOkrValues(now = new Date()): Promise<Record<string,
     Object.assign(out, await investmentKrs(now));
   } catch (e) {
     console.error("okr-live inversiones", e);
+  }
+  try {
+    out["1.2.6"] = await committeeKr(now);
+  } catch (e) {
+    console.error("okr-live 1.2.6", e);
   }
   return out;
 }
