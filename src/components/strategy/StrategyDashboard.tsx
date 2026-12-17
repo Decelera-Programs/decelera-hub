@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -26,7 +25,9 @@ import {
   type OkrPatch,
 } from "@/app/estrategia/actions";
 import { sourceBadge, sourceOf, type OkrSourceKind } from "@/lib/okr-sources";
+import type { OkrOption, Project, ProjectOwner } from "@/lib/projects";
 import { OkrDrawer } from "./OkrDrawer";
+import { ProjectDetail } from "./ProjectDetail";
 import { PriorityView } from "./PriorityView";
 import { ProgressBar, ProjectDots, StatusChip, ValueGoal, pct } from "./okr-ui";
 
@@ -54,6 +55,9 @@ const DAY = 86_400_000;
 export function StrategyDashboard({
   items: initialItems,
   projects,
+  fullProjects,
+  members,
+  okrOptions,
   isAdmin,
   todayIso,
   initialView,
@@ -61,6 +65,10 @@ export function StrategyDashboard({
   initialView: StrategyView;
   items: OkrItem[];
   projects: OkrProject[];
+  /** Proyectos completos, para abrir su ficha aquí mismo. */
+  fullProjects: Project[];
+  members: ProjectOwner[];
+  okrOptions: OkrOption[];
   isAdmin: boolean;
   /** YYYY-MM-DD calculado en el servidor (evita desajustes de hidratación por zona horaria). */
   todayIso: string;
@@ -90,6 +98,9 @@ export function StrategyDashboard({
 
   const [objectiveId, setObjectiveId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  // Proyecto abierto encima de la página (Carlos 2026-12-17: antes llevaba a /proyectos).
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const closeProject = useCallback(() => setProjectId(null), []);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const objective = tree.find((o) => o.item.id === objectiveId) ?? tree[0] ?? null;
@@ -217,7 +228,7 @@ export function StrategyDashboard({
         </div>
 
         {view === "prioridad" && tree.length > 0 && (
-          <PriorityView tree={tree} projects={projects} accents={ACCENTS} todayIso={todayIso} onOpenOkr={setOpenId} />
+          <PriorityView tree={tree} projects={projects} accents={ACCENTS} todayIso={todayIso} onOpenOkr={setOpenId} onOpenProject={setProjectId} />
         )}
 
         {/* Resumen en una línea */}
@@ -354,7 +365,16 @@ export function StrategyDashboard({
         )}
       </div>
 
-      {blockedOpen && <BlockedModal list={blockedList} onClose={() => setBlockedOpen(false)} />}
+      {blockedOpen && (
+        <BlockedModal
+          list={blockedList}
+          onClose={() => setBlockedOpen(false)}
+          onOpenProject={(id) => {
+            setBlockedOpen(false);
+            setProjectId(id);
+          }}
+        />
+      )}
 
       {opened && (
         <OkrDrawer
@@ -364,12 +384,24 @@ export function StrategyDashboard({
           projects={projects}
           isAdmin={isAdmin}
           currentQuarter={quarter}
-          onClose={() => setOpenId(null)}
+          // Escape con la ficha de un proyecto encima cierra solo la ficha, no el panel.
+          onClose={() => !projectId && setOpenId(null)}
           onOpen={setOpenId}
+          onOpenProject={setProjectId}
           onPatch={patchItem}
           onSetProjects={setProjects}
           onAdd={addItem}
           onDelete={removeItem}
+        />
+      )}
+
+      {projectId && (
+        <ProjectDetail
+          projectId={projectId}
+          projects={fullProjects}
+          members={members}
+          okrOptions={okrOptions}
+          onClose={closeProject}
         />
       )}
     </div>
@@ -578,8 +610,16 @@ function Row({
   );
 }
 
-/** Lista de proyectos bloqueados con los objetivos que frenan; cada uno lleva a su proyecto. */
-function BlockedModal({ list, onClose }: { list: { project: OkrProject; objectives: OkrItem[] }[]; onClose: () => void }) {
+/** Lista de proyectos bloqueados con los objetivos que frenan; cada uno abre la ficha de su proyecto. */
+function BlockedModal({
+  list,
+  onClose,
+  onOpenProject,
+}: {
+  list: { project: OkrProject; objectives: OkrItem[] }[];
+  onClose: () => void;
+  onOpenProject: (id: string) => void;
+}) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -603,13 +643,17 @@ function BlockedModal({ list, onClose }: { list: { project: OkrProject; objectiv
         <ul className="divide-y divide-[var(--border)]">
           {list.map(({ project, objectives }) => (
             <li key={project.id}>
-              <Link href={`/proyectos?abrir=${project.id}`} className="block rounded-lg px-2 py-2.5 transition-colors hover:bg-[var(--row-hover)]">
+              <button
+                type="button"
+                onClick={() => onOpenProject(project.id)}
+                className="block w-full rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-[var(--row-hover)]"
+              >
                 <span className="text-[13px] font-semibold text-[var(--text-primary)]">{project.title}</span>
                 <span className="mt-0.5 block text-[11px] text-[var(--text-secondary)]">
                   Frena: {objectives.map((o) => `Objetivo ${o.code}`).join(", ")}
                   {project.team && <> · {project.team}</>}
                 </span>
-              </Link>
+              </button>
             </li>
           ))}
         </ul>

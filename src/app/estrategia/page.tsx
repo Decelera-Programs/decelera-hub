@@ -3,9 +3,10 @@ import { PageSwitcher } from "@/components/PageSwitcher";
 import { StrategyDashboard } from "@/components/strategy/StrategyDashboard";
 import { requireMember } from "@/lib/hub";
 import type { OkrProject } from "@/lib/okr";
+import type { OkrOption } from "@/lib/projects";
 import { getOkrItems } from "@/lib/supabase/okr";
 import { getLiveOkrValues } from "@/lib/supabase/okr-live";
-import { getProjectColumns, getProjects } from "@/lib/supabase/projects";
+import { getMemberOptions, getProjectColumns, getProjects } from "@/lib/supabase/projects";
 import type { StrategyView } from "@/components/strategy/StrategyDashboard";
 
 export const dynamic = "force-dynamic";
@@ -20,11 +21,12 @@ export default async function EstrategiaPage({
   // Dos vistas (Carlos 2026-12-16): "Por prioridad" (proyectos de cada objetivo) y "Por OKR" (los números).
   // Por defecto, "Por OKR" (Carlos 2026-12-16).
   const initialView: StrategyView = vista === "prioridad" ? "prioridad" : "okr";
-  const [rawItems, projects, columns, live] = await Promise.all([
+  const [rawItems, projects, columns, live, members] = await Promise.all([
     getOkrItems(),
     getProjects(),
     getProjectColumns(),
     getLiveOkrValues(),
+    getMemberOptions(),
   ]);
   // Datos en directo (p.ej. leads por semana desde Attio), solo para mostrar: no se guardan.
   const items = rawItems.map((it) => (live[it.code] ? { ...it, live: live[it.code] } : it));
@@ -43,6 +45,15 @@ export default async function EstrategiaPage({
     priorityId: p.strategicPriorityId,
     okrIds: p.okrIds,
     active: p.health !== "done" && (colLabel.get(p.columnId ?? "") ?? "").toLowerCase() !== "done",
+  }));
+
+  // Para abrir la ficha completa del proyecto aquí mismo (Carlos 2026-12-17), como en /proyectos.
+  const okrOptions: OkrOption[] = rawItems.map((i) => ({
+    id: i.id,
+    code: i.code,
+    title: i.title,
+    kind: i.kind,
+    parentId: i.parentId,
   }));
 
   const user = {
@@ -78,7 +89,16 @@ export default async function EstrategiaPage({
         </div>
       </header>
 
-      <StrategyDashboard items={items} projects={okrProjects} isAdmin={user.isAdmin} todayIso={todayIso} initialView={initialView} />
+      <StrategyDashboard
+        items={items}
+        projects={okrProjects}
+        fullProjects={projects}
+        members={members}
+        okrOptions={okrOptions}
+        isAdmin={user.isAdmin}
+        todayIso={todayIso}
+        initialView={initialView}
+      />
     </div>
   );
 }

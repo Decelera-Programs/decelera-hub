@@ -6,7 +6,6 @@
  * estratégica) con sus proyectos en curso, los KR que no tienen ningún proyecto en curso detrás y, abajo, los
  * proyectos en curso que aún no cuelgan de ninguna prioridad. Solo lectura: no cambia OKR ni proyectos.
  */
-import Link from "next/link";
 import { useMemo } from "react";
 import { HEALTH_COLOR, HEALTH_LABEL } from "@/lib/projects";
 import { flattenTree, type OkrNode, type OkrProject } from "@/lib/okr";
@@ -55,12 +54,15 @@ export function PriorityView({
   accents,
   todayIso,
   onOpenOkr,
+  onOpenProject,
 }: {
   tree: OkrNode[];
   projects: OkrProject[];
   accents: string[];
   todayIso: string;
   onOpenOkr: (id: string) => void;
+  /** Abre la ficha del proyecto aquí mismo (Carlos 2026-12-17). */
+  onOpenProject: (id: string) => void;
 }) {
   const all = useMemo(() => flattenTree(tree), [tree]);
   const codeOf = useMemo(() => new Map(all.map((n) => [n.item.id, n.item.code])), [all]);
@@ -152,7 +154,7 @@ export function PriorityView({
                 <ul className="space-y-2">
                   {list.map((p) => (
                     <li key={p.id}>
-                      <ProjectCard project={p} todayIso={todayIso} codeOf={codeOf} />
+                      <ProjectCard project={p} todayIso={todayIso} codeOf={codeOf} onOpen={onOpenProject} />
                     </li>
                   ))}
                 </ul>
@@ -192,9 +194,10 @@ export function PriorityView({
               const roots = [...new Set(p.okrIds.map((id) => rootOf.get(id)?.item.code).filter(Boolean))];
               const moves = p.okrIds.map((id) => codeOf.get(id)).filter(Boolean);
               return (
-                <Link
+                <button
+                  type="button"
                   key={p.id}
-                  href={`/proyectos?abrir=${p.id}`}
+                  onClick={() => onOpenProject(p.id)}
                   className="rounded-full border px-3 py-1.5 text-xs text-[var(--text-primary)] transition-colors hover:bg-[var(--row-hover)]"
                   style={{ borderColor: roots.length ? "var(--status-warning)" : "var(--border)" }}
                 >
@@ -205,7 +208,7 @@ export function PriorityView({
                       · mueve {moves.slice(0, 2).join(", ")} → ¿Prioridad {roots.join(" / ")}?
                     </span>
                   )}
-                </Link>
+                </button>
               );
             })}
           </div>
@@ -215,7 +218,17 @@ export function PriorityView({
   );
 }
 
-function ProjectCard({ project: p, todayIso, codeOf }: { project: OkrProject; todayIso: string; codeOf: Map<string, string> }) {
+function ProjectCard({
+  project: p,
+  todayIso,
+  codeOf,
+  onOpen,
+}: {
+  project: OkrProject;
+  todayIso: string;
+  codeOf: Map<string, string>;
+  onOpen: (id: string) => void;
+}) {
   const late = p.endDate != null && p.endDate < todayIso;
   const empty = p.tasksTotal === 0 && !p.endDate;
   const codes = p.okrIds.map((id) => codeOf.get(id)).filter((c): c is string => !!c).sort();
@@ -232,9 +245,10 @@ function ProjectCard({ project: p, todayIso, codeOf }: { project: OkrProject; to
   }
 
   return (
-    <Link
-      href={`/proyectos?abrir=${p.id}`}
-      className="card flex flex-col gap-2 p-3 transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5"
+    <button
+      type="button"
+      onClick={() => onOpen(p.id)}
+      className="card flex flex-col gap-2 p-3 text-left transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5"
     >
       <div className="flex items-start justify-between gap-2">
         <span className="text-[13px] font-semibold leading-snug text-[var(--text-primary)]">{p.title}</span>
@@ -272,6 +286,6 @@ function ProjectCard({ project: p, todayIso, codeOf }: { project: OkrProject; to
       ) : (
         <span className="text-[11px] text-[var(--text-muted)]">Sin KR enlazado</span>
       )}
-    </Link>
+    </button>
   );
 }

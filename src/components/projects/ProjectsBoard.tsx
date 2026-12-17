@@ -9,34 +9,26 @@ import {
   type OkrOption,
   type Project,
   type ProjectColumn,
-  type ProjectDoc,
   type ProjectOwner,
   type ProjectTask,
 } from "@/lib/projects";
 import { TEAMS, TEAM_LABEL, type Team } from "@/lib/teams";
 import {
-  addDoc as addDocAction,
-  addTask as addTaskAction,
   createColumn,
+  deleteTask as deleteTaskAction,
   createProject,
   deleteColumn,
-  deleteDoc as deleteDocAction,
-  deleteProject,
-  deleteTask as deleteTaskAction,
   moveProjects,
   renameColumn,
   reorderColumns,
-  reorderTasks as reorderTasksAction,
-  setProjectOkrs,
   toggleTask as toggleTaskAction,
   updateProject,
-  updateTask as updateTaskAction,
   updateTaskDueDate as updateTaskDueDateAction,
-  updateTaskOwner as updateTaskOwnerAction,
 } from "@/app/proyectos/actions";
 import { GanttView } from "./GanttView";
 import { ProjectCard } from "./ProjectCard";
-import { ProjectModal, type ModalHandlers } from "./ProjectModal";
+import { ProjectModal } from "./ProjectModal";
+import { useProjectHandlers } from "./useProjectHandlers";
 import { WeekView } from "./WeekView";
 import type { CalendarEvent, CalendarStatus } from "@/lib/events";
 
@@ -49,6 +41,18 @@ type Filter = { team: Team | "all"; mine: boolean; status: StatusFilter };
 type View = "kanban" | "gantt" | "semana";
 
 const NO_TASKS: ProjectTask[] = [];
+
+/** Minúsculas y sin tildes, para que "gestion" encuentre "Gestión". */
+function normalize(text: string): string {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+/** Texto en el que busca el buscador de proyectos. */
+function projectHaystack(p: Project): string {
+  return normalize(
+    [p.title, p.info, p.successCriteria, p.owner?.name ?? "", ...p.tasks.map((t) => t.label)].join(" "),
+  );
+}
 
 /** Proyecto en blanco recién creado (espejo de los defaults de la tabla). */
 function blankProject(
@@ -98,7 +102,7 @@ export function ProjectsBoard({
   members: ProjectOwner[];
   okrOptions: OkrOption[];
   currentMemberId: string;
-  /** Proyecto que se abre al cargar (enlace desde /estrategia). */
+  /** Proyecto que se abre al cargar (`/proyectos?abrir=<id>`, para enlaces directos a una ficha). */
   initialOpenId?: string | null;
 }) {
   const router = useRouter();
@@ -111,6 +115,8 @@ export function ProjectsBoard({
     mine: false,
     status: "all",
   });
+  // Buscador (Carlos 2026-12-17: "encontrarlos a veces es difícil"): título, descripción, responsable y tareas.
+  const [query, setQuery] = useState("");
   const [view, setViewState] = useState<View>("kanban");
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropCol, setDropCol] = useState<string | null>(null);
@@ -159,26 +165,12 @@ export function ProjectsBoard({
     setProjects(initialProjects);
   }
 
-  /** Lanza la escritura en segundo plano; si falla, resincroniza desde el servidor. */
-  const fire = useCallback(
-    (p: Promise<unknown>) => {
-      p.catch((err) => {
-        console.error("[proyectos] escritura fallida:", err);
-        router.refresh();
-      });
-    },
-    [router],
-  );
-
-  const patchProject = useCallback(
-    (id: string, patch: Partial<Project>, action?: Promise<unknown>) => {
-      setProjects((ps) =>
-        ps.map((p) => (p.id === id ? { ...p, ...patch } : p)),
-      );
-      if (action) fire(action);
-    },
-    [fire],
-  );
+  const closeProject = useCallback(() => setOpenId(null), []);
+  const { fire, patchProject, toggleProjectTask, modalHandlers } = useProjectHandlers({
+    setProjects,
+    members,
+    onRemoved: closeProject,
+  });
 
   const reschedule = useCallback(
     (id: string, startDate: string, endDate: string) => {
@@ -191,10 +183,11 @@ export function ProjectsBoard({
     [patchProject],
   );
 
-  const visible = useMemo(
-    () =>
-      projects.filter(
+  const visible = useMemo(() => {
+    const q = normalize(query.trim());
+    return projects.filter(
         (p) =>
+          (!q || projectHaystack(p).includes(q)) &&
           (filter.team === "all" || p.team === filter.team) &&
           (!filter.mine ||
             p.ownerId === currentMemberId ||
@@ -203,9 +196,8 @@ export function ProjectsBoard({
             (filter.status === "done"
               ? p.health === "done"
               : p.health !== "done")),
-      ),
-    [projects, filter, currentMemberId],
-  );
+      );
+  }, [projects, filter, currentMemberId, query]);
 
   const byColumn = useMemo(() => {
     const map = new Map<string, Project[]>();
@@ -284,12 +276,6 @@ export function ProjectsBoard({
     }
   }
 
-  function removeProject(id: string) {
-    setProjects((ps) => ps.filter((p) => p.id !== id));
-    setOpenId(null);
-    fire(deleteProject(id));
-  }
-
   // --- CRUD columnas ---
 
   async function addColumn() {
@@ -346,129 +332,9 @@ export function ProjectsBoard({
     fire(deleteColumn(id));
   }
 
-  // --- Handlers del modal (optimistas) ---
+  // --- Ficha del proyecto ---
 
   const openProject = projects.find((p) => p.id === openId) ?? null;
-
-  const setTasks = useCallback(
-    (pid: string, fn: (t: ProjectTask[]) => ProjectTask[]) =>
-      setProjects((ps) =>
-        ps.map((p) => (p.id === pid ? { ...p, tasks: fn(p.tasks) } : p)),
-      ),
-    [],
-  );
-
-  /** Marca/desmarca una tarea; la usan tanto el modal como el desplegable de la tarjeta. */
-  const toggleProjectTask = useCallback(
-    (pid: string, taskId: string, done: boolean) => {
-      setTasks(pid, (t) =>
-        t.map((x) => (x.id === taskId ? { ...x, done } : x)),
-      );
-      if (!taskId.startsWith("tmp_")) fire(toggleTaskAction(taskId, done));
-    },
-    [fire, setTasks],
-  );
-
-  const modalHandlers: ModalHandlers = useMemo(() => {
-    const setDocs = (pid: string, fn: (d: ProjectDoc[]) => ProjectDoc[]) =>
-      setProjects((ps) =>
-        ps.map((p) => (p.id === pid ? { ...p, docs: fn(p.docs) } : p)),
-      );
-
-    return {
-      patch: (pid, patch) => {
-        // patch usa las claves del modal (ownerId/team/…); reflejamos owner también.
-        const local: Partial<Project> = { ...patch };
-        if ("ownerId" in patch) {
-          local.ownerId = patch.ownerId ?? null;
-          local.owner = patch.ownerId
-            ? (members.find((m) => m.id === patch.ownerId) ?? null)
-            : null;
-        }
-        // Cambiar de prioridad estratégica vacía los OKR enlazados (el servidor hace lo mismo).
-        if ("strategicPriorityId" in patch) local.okrIds = [];
-        patchProject(pid, local, updateProject(pid, patch));
-      },
-      setOkrs: (pid, itemIds) =>
-        patchProject(pid, { okrIds: itemIds }, setProjectOkrs(pid, itemIds)),
-      addTask: async (pid, label) => {
-        const tmp: ProjectTask = {
-          id: `tmp_${Date.now()}`,
-          label,
-          done: false,
-          position: 1e9,
-          ownerId: null,
-          owner: null,
-          dueDate: null,
-        };
-        setTasks(pid, (t) => [...t, tmp]);
-        try {
-          const real = await addTaskAction(pid, label);
-          if (real)
-            setTasks(pid, (t) => t.map((x) => (x.id === tmp.id ? real : x)));
-          else setTasks(pid, (t) => t.filter((x) => x.id !== tmp.id));
-        } catch (err) {
-          console.error(err);
-          router.refresh();
-        }
-      },
-      toggleTask: toggleProjectTask,
-      updateTask: (pid, id, label) => {
-        setTasks(pid, (t) => t.map((x) => (x.id === id ? { ...x, label } : x)));
-        if (!id.startsWith("tmp_")) fire(updateTaskAction(id, label));
-      },
-      setTaskOwner: (pid, id, ownerId) => {
-        const owner = ownerId
-          ? (members.find((m) => m.id === ownerId) ?? null)
-          : null;
-        setTasks(pid, (t) =>
-          t.map((x) => (x.id === id ? { ...x, ownerId, owner } : x)),
-        );
-        if (!id.startsWith("tmp_")) fire(updateTaskOwnerAction(id, ownerId));
-      },
-      setTaskDueDate: (pid, id, dueDate) => {
-        setTasks(pid, (t) =>
-          t.map((x) => (x.id === id ? { ...x, dueDate } : x)),
-        );
-        if (!id.startsWith("tmp_")) fire(updateTaskDueDateAction(id, dueDate));
-      },
-      reorderTasks: (pid, ids) => {
-        setTasks(pid, (t) => {
-          const byId = new Map(t.map((x) => [x.id, x]));
-          return ids.map((id, i) => ({ ...byId.get(id)!, position: i }));
-        });
-        fire(reorderTasksAction(pid, ids));
-      },
-      deleteTask: (pid, id) => {
-        setTasks(pid, (t) => t.filter((x) => x.id !== id));
-        if (!id.startsWith("tmp_")) fire(deleteTaskAction(id));
-      },
-      addDoc: async (pid, label, url) => {
-        const tmp: ProjectDoc = {
-          id: `tmp_${Date.now()}`,
-          label: label || url,
-          url,
-          position: 1e9,
-        };
-        setDocs(pid, (d) => [...d, tmp]);
-        try {
-          const real = await addDocAction(pid, label, url);
-          if (real)
-            setDocs(pid, (d) => d.map((x) => (x.id === tmp.id ? real : x)));
-          else setDocs(pid, (d) => d.filter((x) => x.id !== tmp.id));
-        } catch (err) {
-          console.error(err);
-          router.refresh();
-        }
-      },
-      deleteDoc: (pid, id) => {
-        setDocs(pid, (d) => d.filter((x) => x.id !== id));
-        if (!id.startsWith("tmp_")) fire(deleteDocAction(id));
-      },
-      remove: removeProject,
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fire, members, patchProject, router, setTasks, toggleProjectTask]);
 
   return (
     <>
@@ -521,6 +387,17 @@ export function ProjectsBoard({
                 Semana
               </ViewTab>
             </div>
+            {view !== "semana" && (
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+                placeholder="Buscar proyecto…"
+                aria-label="Buscar proyecto"
+                className="w-44 rounded-full border border-[var(--border)] bg-[var(--surface-1)] px-3 py-1 text-xs text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--brand-water)] sm:w-56"
+              />
+            )}
             {/* En "Semana" los filtros de proyecto no aplican: manda el selector de persona de la vista. */}
             {view !== "semana" && (
               <>

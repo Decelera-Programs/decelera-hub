@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { HEALTH_COLOR, HEALTH_LABEL } from "@/lib/projects";
 import {
@@ -26,6 +25,8 @@ type Props = {
   currentQuarter: number | null;
   onClose: () => void;
   onOpen: (id: string) => void;
+  /** Abre la ficha del proyecto encima del panel (Carlos 2026-12-17: antes llevaba a /proyectos). */
+  onOpenProject: (id: string) => void;
   onPatch: (id: string, patch: OkrPatch) => void;
   onSetProjects: (id: string, projectIds: string[]) => void;
   onAdd: (parentId: string | null) => void;
@@ -48,6 +49,7 @@ export function OkrDrawer({
   currentQuarter,
   onClose,
   onOpen,
+  onOpenProject,
   onPatch,
   onSetProjects,
   onAdd,
@@ -288,9 +290,10 @@ export function OkrDrawer({
               <ul className="space-y-1.5">
                 {node.projects.map((p) => (
                   <li key={p.id}>
-                    <Link
-                      href="/proyectos"
-                      className="flex items-center gap-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 transition-colors hover:border-[var(--brand-water)]"
+                    <button
+                      type="button"
+                      onClick={() => onOpenProject(p.id)}
+                      className="flex w-full items-center text-left gap-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 transition-colors hover:border-[var(--brand-water)]"
                     >
                       <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: HEALTH_COLOR[p.health] }} />
                       <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--text-primary)]">{p.title}</span>
@@ -298,7 +301,7 @@ export function OkrDrawer({
                         {p.tasksTotal > 0 ? `${p.tasksDone}/${p.tasksTotal} · ` : ""}
                         {HEALTH_LABEL[p.health]}
                       </span>
-                    </Link>
+                    </button>
                   </li>
                 ))}
               </ul>
