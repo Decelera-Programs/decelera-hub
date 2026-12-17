@@ -10,6 +10,15 @@ import { historico } from "@/lib/supabase";
  *
  * - 1.2.5 "100 weekly identify leads": deals creados en Attio en la última semana completa (lunes a domingo,
  *   hora de Madrid). Cada fila de `deals_live` es un deal distinto (comprobado: filas = record_id distintos).
+ *
+ * Inversiones (Carlos 2026-12-17): cuentan solo las de 2027, "todo es para 2027, hay que invertir desde enero".
+ * La fecha es `status_since` de `historico.deals` (desde cuándo tiene el deal su estado actual, lo guarda la
+ * sincronización desde el 2026-12-16 con el `active_from` de Attio). No se usa "Investment Confirmation Date":
+ * en Attio es un desplegable de fechas sin año ("16 Nov", "31 Jan"). `deals_live` no trae `status_since`, así
+ * que se lee la tabla con el mismo filtro que la vista (`deleted_at is null`).
+ * - 1.2.1 nuevas inversiones: deals en Invested desde el 1 de enero de 2027 (hora de Madrid).
+ * - 1.2.7 % por referidos (EMs, portfolio, co-inversores): de esos, Reference = Referral, Portfolio o Investor.
+ * - 1.2.8 inversiones en Europa: de esos, Fund incluye Europe.
  */
 
 const WEEKS = 8;
@@ -54,6 +63,57 @@ async function leadsPerWeek(now: Date): Promise<OkrLive> {
   return { value: last.value, asOf: last.weekStart, history };
 }
 
+/** 1 de enero de 2027 a las 00:00 en Madrid (UTC+1 en invierno). */
+const INVEST_FROM = "2026-12-31T23:00:00Z";
+const INVEST_PERIOD = "Desde el 1 ene 2027";
+const REFERRAL_REFERENCES = ["Referral", "Portfolio", "Investor"];
+
+type InvestedRow = { name: string | null; status_since: string | null; reference_3: string | null; fund: string[] | null };
+
+/** `reference_3` llega como literal de array de Postgres (`{Referral}`, `{"Contacted by LinkedIn"}`). */
+function references(raw: string | null): string[] {
+  if (!raw) return [];
+  return raw
+    .replace(/^\{|\}$/g, "")
+    .split(",")
+    .map((v) => v.trim().replace(/^"|"$/g, ""))
+    .filter(Boolean);
+}
+
+async function investmentKrs(now: Date): Promise<Record<string, OkrLive>> {
+  const { data, error } = await historico
+    .from("deals")
+    .select("name, status_since, reference_3, fund")
+    .eq("status", "Invested")
+    .is("deleted_at", null)
+    .gte("status_since", INVEST_FROM)
+    .order("status_since")
+    .limit(1000);
+  if (error) throw new Error(`investmentKrs: ${error.message}`);
+  const rows = (data ?? []) as InvestedRow[];
+  const asOf = mondayOf(now);
+  const name = (r: InvestedRow) => r.name ?? "(sin nombre)";
+
+  const referred = rows.filter((r) => references(r.reference_3).some((v) => REFERRAL_REFERENCES.includes(v)));
+  const europe = rows.filter((r) => (r.fund ?? []).includes("Europe"));
+
+  const out: Record<string, OkrLive> = {
+    "1.2.1": { value: rows.length, asOf, history: [], periodLabel: INVEST_PERIOD, counted: rows.map(name) },
+    "1.2.8": { value: europe.length, asOf, history: [], periodLabel: INVEST_PERIOD, counted: europe.map(name) },
+  };
+  // Un porcentaje sin ninguna inversión no dice nada: hasta la primera, el KR se queda sin dato.
+  if (rows.length > 0) {
+    out["1.2.7"] = {
+      value: Math.round((referred.length / rows.length) * 100),
+      asOf,
+      history: [],
+      periodLabel: `${INVEST_PERIOD} · ${referred.length} de ${rows.length}`,
+      counted: referred.map(name),
+    };
+  }
+  return out;
+}
+
 /** Valores en directo por código de KR. Si una fuente falla, ese KR se queda sin dato (no rompe la página). */
 export async function getLiveOkrValues(now = new Date()): Promise<Record<string, OkrLive>> {
   const out: Record<string, OkrLive> = {};
@@ -61,6 +121,11 @@ export async function getLiveOkrValues(now = new Date()): Promise<Record<string,
     out["1.2.5"] = await leadsPerWeek(now);
   } catch (e) {
     console.error("okr-live 1.2.5", e);
+  }
+  try {
+    Object.assign(out, await investmentKrs(now));
+  } catch (e) {
+    console.error("okr-live inversiones", e);
   }
   return out;
 }

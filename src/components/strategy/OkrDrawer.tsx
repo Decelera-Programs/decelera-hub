@@ -147,7 +147,7 @@ export function OkrDrawer({
                     {node.valueQuarter != null
                       ? `Dato ${QUARTER_LABEL[node.valueQuarter]}`
                       : item.live
-                        ? `Semana del ${fmtDay(item.live.asOf)}`
+                        ? (item.live.periodLabel ?? `Semana del ${fmtDay(item.live.asOf)}`)
                         : "Punto de partida"}
                   </p>
                   <p className="text-2xl font-semibold tabular-nums text-[var(--text-primary)]">{fmtValue(node.value, item.unit)}</p>
@@ -174,6 +174,12 @@ export function OkrDrawer({
                 </div>
                 {item.target != null && <p className="mt-1 text-[10px] text-[var(--text-muted)]">Meta: {fmtValue(item.target, item.unit)} · la escala llega a la meta</p>}
               </div>
+            )}
+            {item.live?.counted && (
+              <p className="text-xs text-[var(--text-secondary)]">
+                <span className={label}>Cuenta</span>{" "}
+                {item.live.counted.length > 0 ? item.live.counted.join(", ") : "Nada todavía"}
+              </p>
             )}
             {/* De dónde sale el dato (Carlos 2026-12-16): ver src/lib/okr-sources.ts. */}
             <p className="text-xs text-[var(--text-secondary)]">

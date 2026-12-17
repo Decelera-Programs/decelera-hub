@@ -19,12 +19,13 @@ export type OkrSource = { kind: OkrSourceKind; connected?: boolean; note?: strin
 
 const SOURCES: Record<string, OkrSource> = {
   // Inversión: lo que Attio ya permite contar.
-  "1.2.1": { kind: "attio", note: "Deals en estado Invested" },
+  // Conectados en directo el 2026-12-17 (Carlos): solo cuentan las inversiones desde el 1 de enero de 2027.
+  "1.2.1": { kind: "attio", connected: true, note: "Deals que pasan a Invested desde el 1 de enero de 2027" },
   // Conectado en directo el 2026-12-16 (Carlos): src/lib/supabase/okr-live.ts.
   "1.2.5": { kind: "attio", connected: true, note: "Deals creados en Attio la última semana completa" },
   "1.2.6": { kind: "attio", note: "Deals con informe de pre-comité" },
-  "1.2.7": { kind: "attio", note: "Campo Reference de los deals invertidos" },
-  "1.2.8": { kind: "attio", note: "Campo Fund = Europe de los deals invertidos" },
+  "1.2.7": { kind: "attio", connected: true, note: "De las inversiones de 2027, Reference = Referral, Portfolio o Investor" },
+  "1.2.8": { kind: "attio", connected: true, note: "De las inversiones de 2027, las que tienen Fund = Europe" },
   // Inversión: Attio tiene el campo pero no sirve tal como está.
   "1": { kind: "none", note: "Faltan importes invertidos en Attio" },
   "1.1": { kind: "none", note: "Faltan importes invertidos en Attio" },

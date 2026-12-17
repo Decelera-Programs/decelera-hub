@@ -30,6 +30,10 @@ export type OkrLive = {
   /** Inicio del periodo del dato (YYYY-MM-DD), p.ej. el lunes de la semana contada. */
   asOf: string;
   history: { weekStart: string; value: number }[];
+  /** Texto del periodo en la ficha (p.ej. "Desde el 1 ene 2027"); sin él, "Semana del <asOf>". */
+  periodLabel?: string;
+  /** Lo que se ha contado (p.ej. nombres de deals), para que el equipo pueda comprobarlo. */
+  counted?: string[];
 };
 
 export type OkrItem = {
