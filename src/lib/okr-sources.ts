@@ -25,7 +25,7 @@ const SOURCES: Record<string, OkrSource> = {
   "1.2.5": { kind: "attio", connected: true, note: "Deals creados en Attio la última semana completa" },
   "1.2.6": { kind: "attio", note: "Deals con informe de pre-comité" },
   "1.2.7": { kind: "attio", connected: true, note: "De las inversiones de 2027, Reference = Referral, Portfolio o Investor" },
-  "1.2.8": { kind: "attio", connected: true, note: "De las inversiones de 2027, las que tienen Fund = Europe" },
+  "1.2.8": { kind: "attio", connected: true, note: "De las inversiones de 2027, las de Menorca 2027 (stage)" },
   // Inversión: Attio tiene el campo pero no sirve tal como está.
   "1": { kind: "none", note: "Faltan importes invertidos en Attio" },
   "1.1": { kind: "none", note: "Faltan importes invertidos en Attio" },

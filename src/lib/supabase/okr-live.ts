@@ -1,5 +1,5 @@
 import "server-only";
-import type { OkrLive } from "@/lib/okr";
+import { OKR_YEAR, type OkrLive } from "@/lib/okr";
 import { historico } from "@/lib/supabase";
 
 /**
@@ -18,7 +18,9 @@ import { historico } from "@/lib/supabase";
  * que se lee la tabla con el mismo filtro que la vista (`deleted_at is null`).
  * - 1.2.1 nuevas inversiones: deals en Invested desde el 1 de enero de 2027 (hora de Madrid).
  * - 1.2.7 % por referidos (EMs, portfolio, co-inversores): de esos, Reference = Referral, Portfolio o Investor.
- * - 1.2.8 inversiones en Europa: de esos, Fund incluye Europe.
+ * - 1.2.8 inversiones en Europa: de esos, los de Menorca de este año por `stage` ("Menorca 2027", "Leads Menorca
+ *   2027"). Carlos 2026-12-17: Menorca, no Fund = Europe; solo el año de los OKR, no cualquier año; `stage` vale
+ *   aunque tenga algún error suelto.
  */
 
 const WEEKS = 8;
@@ -68,7 +70,7 @@ const INVEST_FROM = "2026-12-31T23:00:00Z";
 const INVEST_PERIOD = "Desde el 1 ene 2027";
 const REFERRAL_REFERENCES = ["Referral", "Portfolio", "Investor"];
 
-type InvestedRow = { name: string | null; status_since: string | null; reference_3: string | null; fund: string[] | null };
+type InvestedRow = { name: string | null; status_since: string | null; reference_3: string | null; stage: string | null };
 
 /** `reference_3` llega como literal de array de Postgres (`{Referral}`, `{"Contacted by LinkedIn"}`). */
 function references(raw: string | null): string[] {
@@ -83,7 +85,7 @@ function references(raw: string | null): string[] {
 async function investmentKrs(now: Date): Promise<Record<string, OkrLive>> {
   const { data, error } = await historico
     .from("deals")
-    .select("name, status_since, reference_3, fund")
+    .select("name, status_since, reference_3, stage")
     .eq("status", "Invested")
     .is("deleted_at", null)
     .gte("status_since", INVEST_FROM)
@@ -95,11 +97,11 @@ async function investmentKrs(now: Date): Promise<Record<string, OkrLive>> {
   const name = (r: InvestedRow) => r.name ?? "(sin nombre)";
 
   const referred = rows.filter((r) => references(r.reference_3).some((v) => REFERRAL_REFERENCES.includes(v)));
-  const europe = rows.filter((r) => (r.fund ?? []).includes("Europe"));
+  const menorca = rows.filter((r) => /menorca/i.test(r.stage ?? "") && (r.stage ?? "").includes(String(OKR_YEAR)));
 
   const out: Record<string, OkrLive> = {
     "1.2.1": { value: rows.length, asOf, history: [], periodLabel: INVEST_PERIOD, counted: rows.map(name) },
-    "1.2.8": { value: europe.length, asOf, history: [], periodLabel: INVEST_PERIOD, counted: europe.map(name) },
+    "1.2.8": { value: menorca.length, asOf, history: [], periodLabel: INVEST_PERIOD, counted: menorca.map(name) },
   };
   // Un porcentaje sin ninguna inversión no dice nada: hasta la primera, el KR se queda sin dato.
   if (rows.length > 0) {
