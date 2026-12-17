@@ -37,10 +37,10 @@ const SOURCES: Record<string, OkrSource> = {
   "1.2.10": { kind: "none", note: "Falta % de participación en Attio" },
   "1.2.9": { kind: "manual" },
   // Fondo II, conectados el 2026-12-17 (Carlos) desde historico.lps (listas de LPs de Attio; embudo solo en América).
-  "2.1": { kind: "attio", connected: true, note: "Importe de los LPs en Verbal Commitment, Signed o Money Transferred" },
-  "2.3.1": { kind: "attio", connected: true, note: "LPs añadidos a las listas de América o EMEA desde el 1 de enero de 2027" },
-  "2.3.2": { kind: "attio", connected: true, note: "LPs que llegan a First Meeting desde el 1 de enero de 2027 (solo lista América)" },
-  "2.3.4": { kind: "attio", connected: true, note: "Lo mismo que 2.3.2, solo Cohort Roadshow Mex" },
+  "2.1": { kind: "attio", connected: false, note: "Pendiente: la lista LPs Fundraising EMEA aún no tiene estado ni importe" },
+  "2.3.1": { kind: "attio", connected: true, note: "LPs en la lista LPs Fundraising EMEA (DV II Europa), sin fecha límite" },
+  "2.3.2": { kind: "attio", connected: false, note: "Pendiente: la lista EMEA aún no tiene estado (pitch)" },
+  "2.3.4": { kind: "attio", connected: false, note: "Pendiente: la lista EMEA aún no marca el roadshow de Davalos" },
 };
 
 export const SOURCE_LABEL: Record<OkrSourceKind, string> = {

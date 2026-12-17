@@ -110,8 +110,8 @@ async function investmentKrs(now: Date): Promise<Record<string, OkrLive>> {
   const menorca = rows.filter((r) => /menorca/i.test(r.stage ?? "") && (r.stage ?? "").includes(String(OKR_YEAR)));
 
   const out: Record<string, OkrLive> = {
-    "1.2.1": { value: rows.length, asOf, history: [], periodLabel: INVEST_PERIOD, counted: rows.map(name) },
-    "1.2.8": { value: menorca.length, asOf, history: [], periodLabel: INVEST_PERIOD, counted: menorca.map(name) },
+    "1.2.1": { value: rows.length, asOf, history: [], periodLabel: INVEST_PERIOD, addsToBaseline: true, counted: rows.map(name) },
+    "1.2.8": { value: menorca.length, asOf, history: [], periodLabel: INVEST_PERIOD, addsToBaseline: true, counted: menorca.map(name) },
   };
   // Un porcentaje sin ninguna inversión no dice nada: hasta la primera, el KR se queda sin dato.
   if (rows.length > 0) {
@@ -171,65 +171,27 @@ async function committeeKr(now: Date): Promise<OkrLive> {
     historyUnit: "month",
     historyGoal: 4,
     periodLabel: INVEST_PERIOD,
+    addsToBaseline: true,
     counted: firstEntry.map((e) => e.name),
   };
 }
 
-/** Estados del embudo de LPs desde la primera reunión (pitch) en adelante. */
-const LP_PITCH_STAGES = ["First Meeting", "Reviewing docs", "Verbal Commitment", "Signed", "Money Transferred / WON"];
-const LP_COMMITTED_STAGES = ["Verbal Commitment", "Signed", "Money Transferred / WON"];
-
-type LpRow = {
-  stage: string | null;
-  deal_value: number | string | null;
-  cohort: string[] | null;
-  created_at_america: string | null;
-  created_at_emea: string | null;
-  stage_history: HistoryStep[] | null;
-};
-
+/**
+ * Fondo II = DV II Europa = lista "LPs Fundraising EMEA" de Attio (Carlos 2026-12-17: "te dije que era DV 2, para
+ * europa"). La lista de América es otro fondo y no cuenta. Sin fecha límite: se lee la lista tal cual, lo que hay y
+ * lo que vaya entrando ("con un filtro de una fecha límite te cargas todo lo que hay ahora").
+ * Hoy la lista EMEA no tiene estado ni importe: 2.1, 2.3.2 y 2.3.4 quedan sin conectar hasta que los tenga.
+ * Sin nombres en la ficha: son inversores y /estrategia la ve todo el equipo ("estos datos son más sensibles").
+ */
 async function lpKrs(now: Date): Promise<Record<string, OkrLive>> {
-  const { data, error } = await historico
+  const { count, error } = await historico
     .from("lps")
-    .select("stage, deal_value, cohort, created_at_america, created_at_emea, stage_history")
-    .is("deleted_at", null)
-    .limit(10000);
+    .select("record_id", { count: "exact", head: true })
+    .contains("lists", ["EMEA"])
+    .is("deleted_at", null);
   if (error) throw new Error(`lpKrs: ${error.message}`);
-  const rows = (data ?? []) as LpRow[];
-  const asOf = mondayOf(now);
-
-  const addedAt = (r: LpRow) => [r.created_at_america, r.created_at_emea].filter((x): x is string => !!x).sort()[0];
-  const leads = rows.filter((r) => {
-    const at = addedAt(r);
-    return at != null && new Date(at).getTime() >= new Date(INVEST_FROM).getTime();
-  });
-
-  const pitchedAt = (r: LpRow) =>
-    (r.stage_history ?? [])
-      .filter((h) => LP_PITCH_STAGES.includes(h.status) && h.from)
-      .map((h) => h.from!)
-      .sort()[0];
-  const pitched = rows.filter((r) => {
-    const at = pitchedAt(r);
-    return at != null && at >= INVEST_FROM;
-  });
-  const roadshow = pitched.filter((r) => (r.cohort ?? []).includes("Roadshow Mex"));
-
-  const committed = rows.filter((r) => r.stage != null && LP_COMMITTED_STAGES.includes(r.stage));
-  const committedM = committed.reduce((sum, r) => sum + (Number(r.deal_value) || 0), 0) / 1e6;
-
-  // Sin `counted`: son nombres de inversores e importes, y /estrategia la ve todo el equipo (Carlos 2026-12-17:
-  // "estos datos son más sensibles"). La ficha solo muestra el número.
   return {
-    "2.3.1": { value: leads.length, asOf, history: [], periodLabel: INVEST_PERIOD },
-    "2.3.2": { value: pitched.length, asOf, history: [], periodLabel: INVEST_PERIOD },
-    "2.3.4": { value: roadshow.length, asOf, history: [], periodLabel: INVEST_PERIOD },
-    "2.1": {
-      value: Math.round(committedM * 10) / 10,
-      asOf,
-      history: [],
-      periodLabel: `Compromisos vivos hoy · ${committed.length} ${committed.length === 1 ? "LP" : "LPs"}`,
-    },
+    "2.3.1": { value: count ?? 0, asOf: mondayOf(now), history: [], periodLabel: "LPs en la lista de Europa (EMEA)" },
   };
 }
 

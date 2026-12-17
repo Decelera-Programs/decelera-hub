@@ -151,7 +151,9 @@ export function OkrDrawer({
                     {node.valueQuarter != null
                       ? `Dato ${QUARTER_LABEL[node.valueQuarter]}`
                       : item.live
-                        ? (item.live.periodLabel ?? `Semana del ${fmtDay(item.live.asOf)}`)
+                        ? `${item.live.periodLabel ?? `Semana del ${fmtDay(item.live.asOf)}`}${
+                            item.live.addsToBaseline && item.baseline ? ` · ${item.baseline} de partida + ${item.live.value}` : ""
+                          }`
                         : "Punto de partida"}
                   </p>
                   <p className="text-2xl font-semibold tabular-nums text-[var(--text-primary)]">{fmtValue(node.value, item.unit)}</p>

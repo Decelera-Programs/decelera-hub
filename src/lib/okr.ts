@@ -38,6 +38,9 @@ export type OkrLive = {
   historyUnit?: "week" | "month";
   /** Meta de cada barra si no es la del KR (p.ej. 4 al mes en un KR de 38 al año). */
   historyGoal?: number;
+  /** Conteo desde el 1 de enero que se suma al punto de partida (Carlos 2026-12-17: "el punto de partida es 2,
+   *  y lo que entre se suma a eso"). Los porcentajes, ritmos y saldos vivos no lo llevan. */
+  addsToBaseline?: boolean;
 };
 
 export type OkrItem = {
@@ -222,7 +225,9 @@ export function buildOkrTree(
     const last = latestActual(item);
     const hasOwn = start != null && item.target != null;
     // Manda el dato real apuntado a mano; si no hay, el dato en directo; si no, el punto de partida.
-    const value = last ? last.value : (item.live?.value ?? item.baseline);
+    const live = item.live;
+    const liveValue = live ? live.value + (live.addsToBaseline ? (item.baseline ?? 0) : 0) : null;
+    const value = last ? last.value : (liveValue ?? item.baseline);
 
     const ownProgress = hasOwn && value != null ? fraction(value, start!, item.target!, item.direction) : null;
     const exp = hasOwn ? expectedValue(item, pos) : null;
