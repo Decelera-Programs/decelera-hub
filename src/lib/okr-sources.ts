@@ -36,6 +36,11 @@ const SOURCES: Record<string, OkrSource> = {
   "1.2.2": { kind: "none", note: "Faltan fechas de cambio de estado" },
   "1.2.10": { kind: "none", note: "Falta % de participación en Attio" },
   "1.2.9": { kind: "manual" },
+  // Fondo II, conectados el 2026-12-17 (Carlos) desde historico.lps (listas de LPs de Attio; embudo solo en América).
+  "2.1": { kind: "attio", connected: true, note: "Importe de los LPs en Verbal Commitment, Signed o Money Transferred" },
+  "2.3.1": { kind: "attio", connected: true, note: "LPs añadidos a las listas de América o EMEA desde el 1 de enero de 2027" },
+  "2.3.2": { kind: "attio", connected: true, note: "LPs que llegan a First Meeting desde el 1 de enero de 2027 (solo lista América)" },
+  "2.3.4": { kind: "attio", connected: true, note: "Lo mismo que 2.3.2, solo Cohort Roadshow Mex" },
 };
 
 export const SOURCE_LABEL: Record<OkrSourceKind, string> = {

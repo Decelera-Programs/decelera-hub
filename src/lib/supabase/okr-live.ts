@@ -21,6 +21,13 @@ import { historico } from "@/lib/supabase";
  * - 1.2.6 compañías a comité (4 al mes, 38 en el año): deals que entran en Pre-committee desde el 1 de enero de
  *   2027, según `status_history` (historial de estados de Attio, lo guarda la sincronización desde el 2026-12-17).
  *   Una compañía que vuelve a comité cuenta una vez, en el mes de su primera entrada del año.
+ * Fondo II (Carlos 2026-12-17), desde `historico.lps` (listas "LPs Fundraising America" y "EMEA" de Attio; el
+ * embudo solo existe en América, EMEA no tiene campos):
+ * - 2.3.1 leads de LP: LPs añadidos a cualquiera de las dos listas desde el 1 de enero de 2027.
+ * - 2.3.2 pitches: LPs que llegan por primera vez a First Meeting o más allá desde el 1 de enero de 2027.
+ * - 2.3.4 reuniones del roadshow: lo mismo, solo Cohort "Roadshow Mex".
+ * - 2.1 compromisos (M€): suma del importe de los LPs en Verbal Commitment, Signed o Money Transferred. No se limita
+ *   a 2027: un compromiso de 2026 también es para el fondo II.
  * - 1.2.8 inversiones en Europa: de esos, los de Menorca de este año por `stage` ("Menorca 2027", "Leads Menorca
  *   2027"). Carlos 2026-12-17: Menorca, no Fund = Europe; solo el año de los OKR, no cualquier año; `stage` vale
  *   aunque tenga algún error suelto.
@@ -168,6 +175,64 @@ async function committeeKr(now: Date): Promise<OkrLive> {
   };
 }
 
+/** Estados del embudo de LPs desde la primera reunión (pitch) en adelante. */
+const LP_PITCH_STAGES = ["First Meeting", "Reviewing docs", "Verbal Commitment", "Signed", "Money Transferred / WON"];
+const LP_COMMITTED_STAGES = ["Verbal Commitment", "Signed", "Money Transferred / WON"];
+
+type LpRow = {
+  stage: string | null;
+  deal_value: number | string | null;
+  cohort: string[] | null;
+  created_at_america: string | null;
+  created_at_emea: string | null;
+  stage_history: HistoryStep[] | null;
+};
+
+async function lpKrs(now: Date): Promise<Record<string, OkrLive>> {
+  const { data, error } = await historico
+    .from("lps")
+    .select("stage, deal_value, cohort, created_at_america, created_at_emea, stage_history")
+    .is("deleted_at", null)
+    .limit(10000);
+  if (error) throw new Error(`lpKrs: ${error.message}`);
+  const rows = (data ?? []) as LpRow[];
+  const asOf = mondayOf(now);
+
+  const addedAt = (r: LpRow) => [r.created_at_america, r.created_at_emea].filter((x): x is string => !!x).sort()[0];
+  const leads = rows.filter((r) => {
+    const at = addedAt(r);
+    return at != null && new Date(at).getTime() >= new Date(INVEST_FROM).getTime();
+  });
+
+  const pitchedAt = (r: LpRow) =>
+    (r.stage_history ?? [])
+      .filter((h) => LP_PITCH_STAGES.includes(h.status) && h.from)
+      .map((h) => h.from!)
+      .sort()[0];
+  const pitched = rows.filter((r) => {
+    const at = pitchedAt(r);
+    return at != null && at >= INVEST_FROM;
+  });
+  const roadshow = pitched.filter((r) => (r.cohort ?? []).includes("Roadshow Mex"));
+
+  const committed = rows.filter((r) => r.stage != null && LP_COMMITTED_STAGES.includes(r.stage));
+  const committedM = committed.reduce((sum, r) => sum + (Number(r.deal_value) || 0), 0) / 1e6;
+
+  // Sin `counted`: son nombres de inversores e importes, y /estrategia la ve todo el equipo (Carlos 2026-12-17:
+  // "estos datos son más sensibles"). La ficha solo muestra el número.
+  return {
+    "2.3.1": { value: leads.length, asOf, history: [], periodLabel: INVEST_PERIOD },
+    "2.3.2": { value: pitched.length, asOf, history: [], periodLabel: INVEST_PERIOD },
+    "2.3.4": { value: roadshow.length, asOf, history: [], periodLabel: INVEST_PERIOD },
+    "2.1": {
+      value: Math.round(committedM * 10) / 10,
+      asOf,
+      history: [],
+      periodLabel: `Compromisos vivos hoy · ${committed.length} ${committed.length === 1 ? "LP" : "LPs"}`,
+    },
+  };
+}
+
 /** Valores en directo por código de KR. Si una fuente falla, ese KR se queda sin dato (no rompe la página). */
 export async function getLiveOkrValues(now = new Date()): Promise<Record<string, OkrLive>> {
   const out: Record<string, OkrLive> = {};
@@ -185,6 +250,11 @@ export async function getLiveOkrValues(now = new Date()): Promise<Record<string,
     out["1.2.6"] = await committeeKr(now);
   } catch (e) {
     console.error("okr-live 1.2.6", e);
+  }
+  try {
+    Object.assign(out, await lpKrs(now));
+  } catch (e) {
+    console.error("okr-live fondo II", e);
   }
   return out;
 }
