@@ -45,6 +45,7 @@ const SOURCES: Record<string, OkrSource> = {
   "2.2.1": { kind: "none", note: "Pendiente del sistema de Attio (contacto con LPs de DV I)" },
   "3.1.2": { kind: "none", note: "Pendiente: definir EM activo (Carmen) y tier en Attio" },
   "3.2": { kind: "none", note: "Pendiente: definir EM activo (Carmen)" },
+  "1.2.11": { kind: "none", note: "Pendiente: agente de antiportfolio (rondas grandes del sur de Europa frente a CRM e inversiones)" },
 };
 
 export const SOURCE_LABEL: Record<OkrSourceKind, string> = {
