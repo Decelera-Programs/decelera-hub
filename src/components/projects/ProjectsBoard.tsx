@@ -384,7 +384,8 @@ export function ProjectsBoard({
                 active={view === "semana"}
                 onClick={() => setView("semana")}
               >
-                Semana
+                {/* "Iniciativas" (Carlos 2026-12-21); internamente sigue siendo la vista "semana". */}
+                Iniciativas
               </ViewTab>
             </div>
             {view !== "semana" && (
