@@ -222,9 +222,12 @@ export function buildOkrTree(
   function build(item: OkrItem): OkrNode {
     const children = (kids.get(item.id) ?? []).sort(byPos).map(build);
     const start = startOf(item);
-    const last = latestActual(item);
+    // Con dato en directo (KR conectado a Attio), manda Attio y lo apuntado a mano se guarda pero no se usa
+    // (Carlos 2026-12-21: el 1.2.1 enseñaba el 0 apuntado en Q4 en vez de lo de Attio; "no borres nada").
+    // Si la fuente en directo falla, `live` no llega y vuelve a mandar lo apuntado a mano.
+    const last = item.live ? null : latestActual(item);
     const hasOwn = start != null && item.target != null;
-    // Manda el dato real apuntado a mano; si no hay, el dato en directo; si no, el punto de partida.
+    // Valor: el dato en directo (con su punto de partida si suma); si no hay, lo apuntado a mano; si no, el punto de partida.
     const live = item.live;
     const liveValue = live ? live.value + (live.addsToBaseline ? (item.baseline ?? 0) : 0) : null;
     const value = last ? last.value : (liveValue ?? item.baseline);
