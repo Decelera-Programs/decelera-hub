@@ -25,7 +25,7 @@ const SOURCES: Record<string, OkrSource> = {
   // Conectado el 2026-12-17 (Carlos) con el historial de estados de Attio (historico.deals.status_history).
   "1.2.6": { kind: "attio", connected: true, note: "Punto de partida + deals que entran en Pre-committee desde el 1 ene 2027" },
   "1.2.7": { kind: "attio", connected: true, note: "De las inversiones de 2027, Reference = Referral, Portfolio o Investor" },
-  "1.2.8": { kind: "attio", connected: true, note: "Punto de partida + inversiones desde el 1 ene 2027 con stage Menorca 2027 o Leads Menorca 2027" },
+  "1.2.8": { kind: "attio", connected: true, note: "Punto de partida + inversiones desde el 1 ene 2027 con stage Menorca 2027 o Leads Menorca 2027. Definición pendiente con Raquel y Lorenzo" },
   // Inversión: Attio tiene el campo pero no sirve tal como está.
   "1": { kind: "none", note: "Faltan importes invertidos en Attio" },
   "1.1": { kind: "none", note: "Faltan importes invertidos en Attio" },
@@ -34,7 +34,7 @@ const SOURCES: Record<string, OkrSource> = {
   "1.3.2": { kind: "none", note: "Falta marca de follow-on en Attio" },
   "1.2.2": { kind: "none", note: "NBO no es un estado en Attio: pendiente del sistema de Attio" },
   "1.2.10": { kind: "none", note: "Falta % de participación en Attio" },
-  "1.2.9": { kind: "manual" },
+  "1.2.9": { kind: "manual", note: "Pendiente con Raquel y Lorenzo: metas por trimestre o acumuladas (título 24, meta 10)" },
   // Fondo II = DV II Europa = lista LPs Fundraising EMEA (Carlos 2026-12-17). La de América es otro fondo.
   "2.1": { kind: "none", note: "Pendiente: la lista LPs Fundraising EMEA (DV II Europa) aún no tiene estado ni importe" },
   "2.3.1": { kind: "attio", connected: true, note: "LPs que entran en la lista LPs Fundraising EMEA (DV II Europa) desde el 17 dic 2026" },
