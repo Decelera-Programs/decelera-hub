@@ -221,7 +221,9 @@ export function buildOkrTree(
 
   function build(item: OkrItem): OkrNode {
     const children = (kids.get(item.id) ?? []).sort(byPos).map(build);
-    const start = startOf(item);
+    // En los conteos que suman punto de partida, ese punto ya cuenta como avance: se mide desde 0 (Carlos
+    // 2026-12-21: "esas 2 deberían contar para el avance"; el 1.2.1 va 2 de 15, no 0 de 13).
+    const start = item.live?.addsToBaseline ? 0 : startOf(item);
     // Con dato en directo (KR conectado a Attio), manda Attio y lo apuntado a mano se guarda pero no se usa
     // (Carlos 2026-12-21: el 1.2.1 enseñaba el 0 apuntado en Q4 en vez de lo de Attio; "no borres nada").
     // Si la fuente en directo falla, `live` no llega y vuelve a mandar lo apuntado a mano.
